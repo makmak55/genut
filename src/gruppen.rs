@@ -232,9 +232,15 @@ mod tests {
         let _s = Sandkasten::neu();
         anlegen("Mathe").unwrap();
         for schlecht in ["", "   ", &"x".repeat(61)] {
-            assert!(matches!(anlegen(schlecht), Err(GruppenFehler::NameFehler(_))));
+            assert!(matches!(
+                anlegen(schlecht),
+                Err(GruppenFehler::NameFehler(_))
+            ));
         }
-        assert!(matches!(anlegen("MATHE"), Err(GruppenFehler::NameVergeben(_))));
+        assert!(matches!(
+            anlegen("MATHE"),
+            Err(GruppenFehler::NameVergeben(_))
+        ));
         assert_eq!(anlegen(&"x".repeat(60)).unwrap().name, "x".repeat(60));
     }
 
@@ -270,14 +276,20 @@ mod tests {
         assert_eq!(loeschen(&g.id).unwrap(), 1);
         assert_eq!(Projekt::laden("eins").unwrap().meta().unwrap().gruppe, None);
         assert!(laden().is_empty());
-        assert!(matches!(loeschen(&g.id), Err(GruppenFehler::GruppeUnbekannt)));
+        assert!(matches!(
+            loeschen(&g.id),
+            Err(GruppenFehler::GruppeUnbekannt)
+        ));
     }
 
     #[test]
     fn loeschen_unbekannte_kennung() {
         let _s = Sandkasten::neu();
         for schlecht in ["g-00000000", "../x", ""] {
-            assert!(matches!(loeschen(schlecht), Err(GruppenFehler::GruppeUnbekannt)));
+            assert!(matches!(
+                loeschen(schlecht),
+                Err(GruppenFehler::GruppeUnbekannt)
+            ));
         }
     }
 

@@ -1,9 +1,7 @@
 //! Die Lernseite: Template-Port von `seite.html.j2` und der Prerender-Schritt.
 
 use super::bloecke::{badges, block, fehlerbox, Kontext};
-use super::{
-    esc, esc_attr, font_css, graphen, md, mdi, sqljs, striptags, SEITE_CSS, SEITE_JS,
-};
+use super::{esc, esc_attr, font_css, graphen, md, mdi, sqljs, striptags, SEITE_CSS, SEITE_JS};
 use crate::config::{node_befehl, wurzel};
 use crate::faecher;
 use crate::prozess::ausfuehren;
@@ -93,7 +91,8 @@ pub fn html_bauen(
         .filter(|q| match q.art {
             FrageArt::Mc => {
                 q.optionen.len() >= 2
-                    && q.richtig.is_some_and(|r| r >= 0 && (r as usize) < q.optionen.len())
+                    && q.richtig
+                        .is_some_and(|r| r >= 0 && (r as usize) < q.optionen.len())
             }
             FrageArt::Wahrfalsch => q.wahr.is_some(),
         })
@@ -192,7 +191,11 @@ pub fn html_bauen(
         esc(&doc.projekt.titel)
     );
     if !doc.projekt.untertitel.is_empty() {
-        let _ = write!(o, r##"<p class="lead">{}</p>"##, esc(&doc.projekt.untertitel));
+        let _ = write!(
+            o,
+            r##"<p class="lead">{}</p>"##,
+            esc(&doc.projekt.untertitel)
+        );
     }
     o.push_str(
         r##"  </div>
@@ -380,7 +383,11 @@ pub fn html_bauen(
             let _ = write!(
                 o,
                 r##"<i class="{}"></i>"##,
-                if (k as i64) < a.schwierigkeit { "on" } else { "" }
+                if (k as i64) < a.schwierigkeit {
+                    "on"
+                } else {
+                    ""
+                }
             );
         }
         let _ = write!(
@@ -595,7 +602,11 @@ pub fn html_bauen(
                     FrageArt::Mc => format!(r##"data-richtig="{}""##, q.richtig.unwrap_or(0)),
                     FrageArt::Wahrfalsch => format!(
                         r##"data-wahr="{}""##,
-                        if q.wahr.unwrap_or(false) { "true" } else { "false" }
+                        if q.wahr.unwrap_or(false) {
+                            "true"
+                        } else {
+                            "false"
+                        }
                     ),
                 },
                 fehlerbox(q.pruefung.as_ref(), fach),
@@ -603,11 +614,7 @@ pub fn html_bauen(
                 badges(q.quelle, q.pruefung.as_ref(), true)
             );
             for option in &q.optionen {
-                let _ = write!(
-                    o,
-                    "      <div class=\"qo\">{}</div>\n",
-                    md(Some(option))
-                );
+                let _ = write!(o, "      <div class=\"qo\">{}</div>\n", md(Some(option)));
             }
             let _ = write!(
                 o,
@@ -714,7 +721,9 @@ pub fn rendern(
     let ausgabe = match ergebnis {
         Ok(a) => a,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            anyhow::bail!("node nicht gefunden – die Lernseite braucht Node.js zum Setzen der Formeln")
+            anyhow::bail!(
+                "node nicht gefunden – die Lernseite braucht Node.js zum Setzen der Formeln"
+            )
         }
         Err(e) => return Err(e.into()),
     };

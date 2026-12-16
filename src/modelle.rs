@@ -59,15 +59,20 @@ pub fn anhang_hinweis(bilder: &[PathBuf]) -> String {
     }
     let namen = bilder
         .iter()
-        .map(|b| b.file_name().unwrap_or_default().to_string_lossy().into_owned())
+        .map(|b| {
+            b.file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        })
         .collect::<Vec<_>>()
         .join(", ");
     format!("Die Fotos sind in dieser Reihenfolge angehängt: {namen}.")
 }
 
 pub fn b64(pfad: &Path) -> Ergebnis<String> {
-    let bytes = std::fs::read(pfad)
-        .map_err(|e| fehler(format!("{} nicht lesbar: {e}", pfad.display())))?;
+    let bytes =
+        std::fs::read(pfad).map_err(|e| fehler(format!("{} nicht lesbar: {e}", pfad.display())))?;
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
@@ -99,8 +104,7 @@ pub fn json_aus_text(text: &str) -> Ergebnis<Value> {
             text = text[a..=b].to_string();
         }
     }
-    serde_json::from_str(&text)
-        .map_err(|e| fehler(format!("Antwort ist kein gültiges JSON: {e}")))
+    serde_json::from_str(&text).map_err(|e| fehler(format!("Antwort ist kein gültiges JSON: {e}")))
 }
 
 fn cfg_text(cfg: &toml::Table, abschnitt: &str, schluessel: &str) -> Option<String> {
@@ -171,7 +175,11 @@ impl ClaudeCode {
         if befehl != "claude" && in_path("claude").is_some() {
             return "claude".to_string();
         }
-        let name = if cfg!(windows) { "claude.exe" } else { "claude" };
+        let name = if cfg!(windows) {
+            "claude.exe"
+        } else {
+            "claude"
+        };
         let lokal = std::env::var_os("HOME")
             .map(PathBuf::from)
             .unwrap_or_default()
@@ -213,7 +221,12 @@ impl ClaudeCode {
             cmd.arg("--allowedTools").arg("Read");
             let mut ordner: Vec<PathBuf> = bilder
                 .iter()
-                .map(|b| b.resolve_display().parent().unwrap_or(Path::new(".")).to_path_buf())
+                .map(|b| {
+                    b.resolve_display()
+                        .parent()
+                        .unwrap_or(Path::new("."))
+                        .to_path_buf()
+                })
                 .collect();
             ordner.sort();
             ordner.dedup();
@@ -222,9 +235,8 @@ impl ClaudeCode {
             }
         }
         if let Some(schema) = schema {
-            cmd.arg("--json-schema").arg(
-                serde_json::to_string(schema).unwrap_or_else(|_| "{}".to_string()),
-            );
+            cmd.arg("--json-schema")
+                .arg(serde_json::to_string(schema).unwrap_or_else(|_| "{}".to_string()));
         }
         if !self.modell.is_empty() {
             cmd.arg("--model").arg(&self.modell);
@@ -232,8 +244,10 @@ impl ClaudeCode {
         if let Some(erstes) = bilder.first() {
             cmd.current_dir(erstes.resolve_display().parent().unwrap_or(Path::new(".")));
         }
-        let ausgabe = ausfuehren(&mut cmd, None, Duration::from_secs(CLAUDE_TIMEOUT)).map_err(
-            |e| match e.kind() {
+        let ausgabe =
+            ausfuehren(&mut cmd, None, Duration::from_secs(CLAUDE_TIMEOUT)).map_err(|e| match e
+                .kind()
+            {
                 std::io::ErrorKind::NotFound => {
                     fehler(format!("Claude-Code-CLI nicht gefunden ({})", self.befehl))
                 }
@@ -241,21 +255,39 @@ impl ClaudeCode {
                     "Claude Code hat nach {CLAUDE_TIMEOUT} s nicht geantwortet"
                 )),
                 _ => fehler(format!("Claude Code: {e}")),
-            },
-        )?;
+            })?;
         let stdout = ausgabe.stdout_text();
         let daten: Value = serde_json::from_str(&stdout).map_err(|_| {
-            let text = if ausgabe.stderr.is_empty() { stdout } else { ausgabe.stderr_text() };
-            let text: String = text.chars().rev().take(800).collect::<String>().chars().rev().collect();
+            let text = if ausgabe.stderr.is_empty() {
+                stdout
+            } else {
+                ausgabe.stderr_text()
+            };
+            let text: String = text
+                .chars()
+                .rev()
+                .take(800)
+                .collect::<String>()
+                .chars()
+                .rev()
+                .collect();
             fehler(format!("Claude Code (Exit {}): {text}", ausgabe.status))
         })?;
-        if !ausgabe.status.success() || daten.get("is_error").and_then(Value::as_bool) == Some(true) {
+        if !ausgabe.status.success() || daten.get("is_error").and_then(Value::as_bool) == Some(true)
+        {
             let text = daten
                 .get("result")
                 .and_then(Value::as_str)
                 .map(str::to_string)
                 .unwrap_or_else(|| ausgabe.stderr_text());
-            let text: String = text.chars().rev().take(800).collect::<String>().chars().rev().collect();
+            let text: String = text
+                .chars()
+                .rev()
+                .take(800)
+                .collect::<String>()
+                .chars()
+                .rev()
+                .collect();
             return Err(fehler(format!("Claude Code meldet Fehler: {text}")));
         }
         Ok(daten)
@@ -425,7 +457,9 @@ impl Gemini {
                         m.get("supportedGenerationMethods")
                             .and_then(Value::as_array)
                             .is_some_and(|methoden| {
-                                methoden.iter().any(|x| x.as_str() == Some("generateContent"))
+                                methoden
+                                    .iter()
+                                    .any(|x| x.as_str() == Some("generateContent"))
                             })
                     })
                     .filter_map(|m| m.get("name").and_then(Value::as_str))
@@ -439,13 +473,7 @@ impl Gemini {
                 "Kein passendes Gemini-Flash-Modell gefunden – in config.toml [gemini] modell eintragen",
             ));
         }
-        namen.sort_by_key(|n| {
-            (
-                !n.contains("lite"),
-                version(n),
-                !n.contains("preview"),
-            )
-        });
+        namen.sort_by_key(|n| (!n.contains("lite"), version(n), !n.contains("preview")));
         namen.reverse();
         let mut z = self.zustand.lock().unwrap_or_else(|e| e.into_inner());
         z.liste = Some(namen.clone());
@@ -455,10 +483,7 @@ impl Gemini {
     fn aktuelles_modell(&self) -> Ergebnis<String> {
         let liste = self.kandidaten()?;
         let z = self.zustand.lock().unwrap_or_else(|e| e.into_inner());
-        Ok(liste
-            .get(z.nr)
-            .cloned()
-            .unwrap_or_else(|| liste[0].clone()))
+        Ok(liste.get(z.nr).cloned().unwrap_or_else(|| liste[0].clone()))
     }
 
     fn weiter_zum_naechsten(&self) -> Ergebnis<bool> {
@@ -479,7 +504,8 @@ impl Gemini {
         schema: Option<&Value>,
         schema_im_prompt: bool,
     ) -> Ergebnis<String> {
-        let mut teile = vec![json!({"text": bild_hinweis_einsetzen(prompt, &anhang_hinweis(bilder))})];
+        let mut teile =
+            vec![json!({"text": bild_hinweis_einsetzen(prompt, &anhang_hinweis(bilder))})];
         for b in bilder {
             teile.push(json!({"inline_data": {"mime_type": mime(b), "data": b64(b)?}}));
         }
@@ -587,9 +613,19 @@ impl Gemini {
                 let grund = daten
                     .get("promptFeedback")
                     .cloned()
-                    .or_else(|| daten.get("candidates").and_then(|c| c.get(0)).and_then(|k| k.get("finishReason")).cloned())
+                    .or_else(|| {
+                        daten
+                            .get("candidates")
+                            .and_then(|c| c.get(0))
+                            .and_then(|k| k.get("finishReason"))
+                            .cloned()
+                    })
                     .unwrap_or(Value::Null);
-                let text: String = serde_json::to_string(&daten).unwrap_or_default().chars().take(400).collect();
+                let text: String = serde_json::to_string(&daten)
+                    .unwrap_or_default()
+                    .chars()
+                    .take(400)
+                    .collect();
                 fehler(format!("Gemini lieferte keinen Text ({grund}): {text}"))
             })?;
         let text: String = kandidat
@@ -633,15 +669,23 @@ impl Modell for Gemini {
 
     fn json(&self, prompt: &str, schema: &Value, bilder: &[PathBuf]) -> Ergebnis<Value> {
         let roh = serde_json::to_string(schema).unwrap_or_default();
-        let komplex = ZU_KOMPLEX.lock().unwrap_or_else(|e| e.into_inner()).contains(&roh);
+        let komplex = ZU_KOMPLEX
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&roh);
         if !komplex {
             match self.aufruf(prompt, bilder, Some(schema), false) {
                 Ok(text) => return json_aus_text(&text),
                 Err(e) => {
-                    if !(e.to_string().contains("HTTP 400") && e.to_string().contains("INVALID_ARGUMENT")) {
+                    if !(e.to_string().contains("HTTP 400")
+                        && e.to_string().contains("INVALID_ARGUMENT"))
+                    {
                         return Err(e);
                     }
-                    ZU_KOMPLEX.lock().unwrap_or_else(|e| e.into_inner()).insert(roh.clone());
+                    ZU_KOMPLEX
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .insert(roh.clone());
                 }
             }
         }
@@ -771,8 +815,15 @@ mod tests {
     fn version_und_konfig() {
         assert_eq!(version("models/gemini-2.5-flash"), vec![2, 5]);
         let basis = serde_json::Map::new();
-        assert_eq!(konfig("gemini-2.5-flash", basis.clone())["temperature"], 0.2);
-        assert!(konfig("gemini-3-flash", basis.clone()).get("temperature").is_none());
-        assert!(konfig("gemini-flash-latest", basis).get("temperature").is_none());
+        assert_eq!(
+            konfig("gemini-2.5-flash", basis.clone())["temperature"],
+            0.2
+        );
+        assert!(konfig("gemini-3-flash", basis.clone())
+            .get("temperature")
+            .is_none());
+        assert!(konfig("gemini-flash-latest", basis)
+            .get("temperature")
+            .is_none());
     }
 }

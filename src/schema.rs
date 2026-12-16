@@ -119,9 +119,8 @@ pub enum Modell {
 impl<'de> Deserialize<'de> for Modell {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
-        Modell::aus_schluessel(&text).ok_or_else(|| {
-            de::Error::unknown_variant(&text, &["claude_code", "gemini", "ollama"])
-        })
+        Modell::aus_schluessel(&text)
+            .ok_or_else(|| de::Error::unknown_variant(&text, &["claude_code", "gemini", "ollama"]))
     }
 }
 
@@ -1610,7 +1609,10 @@ mod tests {
 
     #[test]
     fn falsche_schema_version_abgelehnt() {
-        assert!(serde_json::from_str::<Dokument>(r#"{"schema_version":2,"projekt":{"titel":"x"}}"#).is_err());
+        assert!(serde_json::from_str::<Dokument>(
+            r#"{"schema_version":2,"projekt":{"titel":"x"}}"#
+        )
+        .is_err());
     }
 
     #[test]
@@ -1625,10 +1627,10 @@ mod tests {
             r#"{"typ":"hinweis","quelle":"ki","art":"tipp","md":"Hallo","html":"<script>"}"#
         )
         .is_err());
-        assert!(serde_json::from_str::<Block>(
-            r#"{"typ":"quatsch","quelle":"ki","md":"Hallo"}"#
-        )
-        .is_err());
+        assert!(
+            serde_json::from_str::<Block>(r#"{"typ":"quatsch","quelle":"ki","md":"Hallo"}"#)
+                .is_err()
+        );
     }
 
     #[test]
@@ -1646,10 +1648,8 @@ mod tests {
 
     #[test]
     fn check_union() {
-        let check: Check = serde_json::from_str(
-            r#"{"art":"numerisch","ausdruck":"1+1","erwartet":2}"#,
-        )
-        .unwrap();
+        let check: Check =
+            serde_json::from_str(r#"{"art":"numerisch","ausdruck":"1+1","erwartet":2}"#).unwrap();
         match check {
             Check::Numerisch(c) => assert_eq!(c.toleranz, 0.01),
             andere => panic!("falscher Check: {andere:?}"),
@@ -1680,19 +1680,16 @@ mod tests {
 
     #[test]
     fn projektmeta_altes_modell() {
-        let meta: ProjektMeta = serde_json::from_str(
-            r#"{"name":"x","slug":"x","modell":"grok"}"#,
-        )
-        .unwrap();
+        let meta: ProjektMeta =
+            serde_json::from_str(r#"{"name":"x","slug":"x","modell":"grok"}"#).unwrap();
         assert_eq!(meta.modell, Modell::Gemini);
     }
 
     #[test]
     fn patch_mit_ref() {
-        let patch: Patch = serde_json::from_str(
-            r#"{"neue_themen":[{"ref":"T1","titel":"Thema","quelle":"ki"}]}"#,
-        )
-        .unwrap();
+        let patch: Patch =
+            serde_json::from_str(r#"{"neue_themen":[{"ref":"T1","titel":"Thema","quelle":"ki"}]}"#)
+                .unwrap();
         assert_eq!(patch.neue_themen[0].referenz, "T1");
         let json = serde_json::to_value(&patch).unwrap();
         assert_eq!(json["neue_themen"][0]["ref"], "T1");

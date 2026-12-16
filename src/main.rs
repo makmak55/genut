@@ -93,7 +93,10 @@ fn render(ordner: &Path, ziel: Option<&Path>) -> anyhow::Result<()> {
     let mut zaehl: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
     for (id, p) in &ergebnis {
         *zaehl.entry(p.status.as_str()).or_insert(0) += 1;
-        if matches!(p.status, genut::schema::PruefungStatus::Fehler | genut::schema::PruefungStatus::NichtPruefbar) {
+        if matches!(
+            p.status,
+            genut::schema::PruefungStatus::Fehler | genut::schema::PruefungStatus::NichtPruefbar
+        ) {
             let meldung: String = p.meldungen.join(" | ").chars().take(160).collect();
             println!("  {:15} {id}: {meldung}", p.status.as_str());
         }
@@ -121,7 +124,11 @@ fn run(slug: &str) -> anyhow::Result<()> {
     use genut::pipeline::Pipeline;
     let p = Projekt::laden(slug)?;
     let log: genut::pipeline::LogFn = std::sync::Arc::new(|e: serde_json::Value| {
-        println!("[{}] {}", e.get("typ").and_then(|v| v.as_str()).unwrap_or(""), e.get("text").and_then(|v| v.as_str()).unwrap_or(""));
+        println!(
+            "[{}] {}",
+            e.get("typ").and_then(|v| v.as_str()).unwrap_or(""),
+            e.get("text").and_then(|v| v.as_str()).unwrap_or("")
+        );
     });
     let mut pl = Pipeline::neu(&p).mit_log(log);
     pl.transkribieren(false, None)?;

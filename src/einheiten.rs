@@ -313,11 +313,7 @@ pub fn parsen(text: &str) -> Result<Menge, String> {
 }
 
 /// Prüft `ausdruck` gegen `erwartet`. `None` = nicht auswertbar.
-pub fn check_einheit(
-    ausdruck: &str,
-    erwartet: &str,
-    toleranz: f64,
-) -> (Option<bool>, String) {
+pub fn check_einheit(ausdruck: &str, erwartet: &str, toleranz: f64) -> (Option<bool>, String) {
     let a = match parsen(ausdruck) {
         Ok(a) => a,
         Err(e) => return (None, format!("nicht auswertbar: {e}")),
@@ -359,7 +355,10 @@ mod tests {
     #[test]
     fn einfache_umrechnung() {
         assert_eq!(check_einheit("12*m/s * 3*s", "36*m", 0.001).0, Some(true));
-        assert_eq!(check_einheit("90*km/h * 20*min", "30*km", 0.001).0, Some(true));
+        assert_eq!(
+            check_einheit("90*km/h * 20*min", "30*km", 0.001).0,
+            Some(true)
+        );
         assert_eq!(check_einheit("2*km", "2000*m", 0.0001).0, Some(true));
         assert_eq!(check_einheit("1*bar", "100000*Pa", 0.0001).0, Some(true));
     }

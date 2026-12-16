@@ -1,7 +1,7 @@
 //! Patches der KI anwenden, IDs vergeben, Elemente ersetzen/löschen.
 
 use crate::schema::{
-    Aufgabe, Block, Dokument, Frage, Karte, NeueAufgabe, NeueKarte, NeueFrage, Patch, Thema,
+    Aufgabe, Block, Dokument, Frage, Karte, NeueAufgabe, NeueFrage, NeueKarte, Patch, Thema,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -55,7 +55,11 @@ fn aufgabe_ids(a: &mut Aufgabe, vergeben: &mut HashSet<String>) {
 /// Referenzfehler, die die KI korrigieren muss. Leere Liste = Patch ist anwendbar.
 pub fn patch_fehler(doc: &Dokument, patch: &Patch) -> Vec<String> {
     let themen: HashSet<&str> = doc.themen.iter().map(|t| t.id.as_str()).collect();
-    let refs: Vec<&str> = patch.neue_themen.iter().map(|t| t.referenz.as_str()).collect();
+    let refs: Vec<&str> = patch
+        .neue_themen
+        .iter()
+        .map(|t| t.referenz.as_str())
+        .collect();
     let mut fehler = Vec::new();
     let eindeutig: HashSet<&str> = refs.iter().copied().collect();
     if refs.len() != eindeutig.len() {
@@ -489,7 +493,9 @@ mod tests {
         assert!(t.id.starts_with("t-") && t.bloecke[0].id().starts_with("b-"));
         assert_eq!(doc.aufgaben[0].thema_id, t.id);
         assert_eq!(doc.aufgaben[0].quelle, Quelle::Ki, "probe ⇒ ki");
-        assert!(doc.aufgaben[0].schritte[0].bloecke[0].id().starts_with("b-"));
+        assert!(doc.aufgaben[0].schritte[0].bloecke[0]
+            .id()
+            .starts_with("b-"));
         assert_eq!(doc.karten[0].thema_id, t.id);
         let erwartet: HashSet<String> = [
             t.bloecke[0].id().to_string(),
@@ -635,7 +641,8 @@ mod tests {
             },
             ..Dokument::neu("x", crate::schema::Fach::Mathe)
         };
-        let p: Patch = serde_json::from_value(serde_json::json!({"projekt": {"titel": "neu"}})).unwrap();
+        let p: Patch =
+            serde_json::from_value(serde_json::json!({"projekt": {"titel": "neu"}})).unwrap();
         patch_anwenden(&mut doc, p);
         assert_eq!(doc.projekt.titel, "neu");
         assert_eq!(doc.projekt.untertitel, "");

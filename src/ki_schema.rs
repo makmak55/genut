@@ -151,12 +151,7 @@ fn filtern(schema: Value, bloecke: &HashSet<&str>, checks: &HashSet<&str>) -> Va
     schema
 }
 
-fn gehen(
-    k: &mut Value,
-    weg: &HashSet<String>,
-    bloecke: &HashSet<&str>,
-    checks: &HashSet<&str>,
-) {
+fn gehen(k: &mut Value, weg: &HashSet<String>, bloecke: &HashSet<&str>, checks: &HashSet<&str>) {
     match k {
         Value::Object(map) => {
             for schl in ["anyOf", "oneOf"] {
@@ -240,7 +235,11 @@ fn leere_unions_entfernen(k: &mut Value) {
             }
             if !leer.is_empty() {
                 if let Some(Value::Array(req)) = map.get_mut("required") {
-                    req.retain(|r| r.as_str().map(|s| !leer.iter().any(|l| l == s)).unwrap_or(true));
+                    req.retain(|r| {
+                        r.as_str()
+                            .map(|s| !leer.iter().any(|l| l == s))
+                            .unwrap_or(true)
+                    });
                 }
             }
             if let Some(items) = map.get_mut("items") {
@@ -362,7 +361,11 @@ mod tests {
         ] {
             let s = ki_schema(typ, Some("mathe"));
             assert!(s.is_object(), "{typ:?}");
-            assert!(s.get("anyOf").is_some() || s.get("properties").is_some() || s.get("$ref").is_some());
+            assert!(
+                s.get("anyOf").is_some()
+                    || s.get("properties").is_some()
+                    || s.get("$ref").is_some()
+            );
         }
     }
 }

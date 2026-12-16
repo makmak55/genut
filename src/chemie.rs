@@ -62,7 +62,11 @@ impl Bruch {
             return Some(Self::neu(z, n));
         }
         if let Some((ganz, nach)) = text.split_once('.') {
-            let ganz: i128 = if ganz.is_empty() { 0 } else { ganz.parse().ok()? };
+            let ganz: i128 = if ganz.is_empty() {
+                0
+            } else {
+                ganz.parse().ok()?
+            };
             let nach: i128 = nach.parse().ok()?;
             let n = 10i128.checked_pow(nach.to_string().len() as u32)?;
             return Some(Self::neu(ganz * n + nach, n));
@@ -105,7 +109,9 @@ pub fn formel_atome(f: &str) -> Result<Atome, String> {
             i += 1;
         }
         let faktor: i128 = if i > 0 {
-            teil[..i].parse().map_err(|_| format!("Formel nicht lesbar: {f:?}"))?
+            teil[..i]
+                .parse()
+                .map_err(|_| format!("Formel nicht lesbar: {f:?}"))?
         } else {
             1
         };
@@ -143,7 +149,10 @@ fn gruppe(s: &[char], mut i: usize) -> Result<(Atome, usize), String> {
             return Ok((c, i));
         } else {
             if !ch.is_ascii_uppercase() {
-                return Err(format!("unerwartetes Zeichen {ch:?} in {}", s.iter().collect::<String>()));
+                return Err(format!(
+                    "unerwartetes Zeichen {ch:?} in {}",
+                    s.iter().collect::<String>()
+                ));
             }
             let mut el = ch.to_string();
             i += 1;
@@ -191,7 +200,12 @@ fn ladung_am_ende(t: &str) -> Option<(i128, usize)> {
     static CARET: LazyLock<regex::Regex> =
         LazyLock::new(|| regex::Regex::new(r"\^\{?([0-9]*)([+-])\}?$").unwrap());
     if let Some(m) = CARET.captures(t) {
-        let zahl: i128 = m.get(1).map(|z| z.as_str()).filter(|z| !z.is_empty()).map(|z| z.parse().unwrap()).unwrap_or(1);
+        let zahl: i128 = m
+            .get(1)
+            .map(|z| z.as_str())
+            .filter(|z| !z.is_empty())
+            .map(|z| z.parse().unwrap())
+            .unwrap_or(1);
         let vorz = if &m[2] == "+" { 1 } else { -1 };
         return Some((zahl * vorz, m.get(0).unwrap().start()));
     }
@@ -267,7 +281,10 @@ pub fn check_reaktion(gleichung: &str) -> (bool, String) {
     }
     let teile: Vec<&str> = pfeil_re().splitn(&g, 2).collect();
     if teile.len() != 2 {
-        return (false, format!("kein Reaktionspfeil (->, <=>) in {gleichung:?}"));
+        return (
+            false,
+            format!("kein Reaktionspfeil (->, <=>) in {gleichung:?}"),
+        );
     }
     let (la, lq) = match seite(teile[0]) {
         Ok(x) => x,
@@ -294,7 +311,13 @@ pub fn check_reaktion(gleichung: &str) -> (bool, String) {
     if probleme.is_empty() {
         (true, String::new())
     } else {
-        (false, format!("Gleichung {gleichung:?} nicht ausgeglichen – {}", probleme.join("; ")))
+        (
+            false,
+            format!(
+                "Gleichung {gleichung:?} nicht ausgeglichen – {}",
+                probleme.join("; ")
+            ),
+        )
     }
 }
 
@@ -355,7 +378,9 @@ pub fn smiles_atome(smiles: &str) -> Result<HashMap<String, i128>, String> {
                 i += 1;
             }
             ')' => {
-                prev = zweige.pop().ok_or_else(|| format!("Klammer zu viel in {smiles:?}"))?;
+                prev = zweige
+                    .pop()
+                    .ok_or_else(|| format!("Klammer zu viel in {smiles:?}"))?;
                 i += 1;
             }
             '.' => {
@@ -531,7 +556,11 @@ fn bracket_atom(inhalt: &str) -> Result<SmilesAtom, String> {
     if i < zeichen.len() && zeichen[i].is_ascii_lowercase() {
         let zwei: String = zeichen[..2].iter().collect();
         if matches!(zwei.as_str(), "se" | "as") {
-            symbol = if zwei == "se" { "Se".into() } else { "As".into() };
+            symbol = if zwei == "se" {
+                "Se".into()
+            } else {
+                "As".into()
+            };
             i += 1;
         } else if !aromatisch && matches!(zwei.as_str(), "Cl" | "Br") {
             symbol = zwei;
@@ -574,7 +603,10 @@ pub fn check_struktur(
         Err(e) => return (false, e),
     };
     let mut probleme = Vec::new();
-    for (art, formel) in [("Summenformel", Some(summenformel)), ("Halbstrukturformel", halbstruktur)] {
+    for (art, formel) in [
+        ("Summenformel", Some(summenformel)),
+        ("Halbstrukturformel", halbstruktur),
+    ] {
         let Some(formel) = formel.filter(|f| !f.is_empty()) else {
             continue;
         };
@@ -588,7 +620,10 @@ pub fn check_struktur(
                 alle.dedup();
                 let diff: Vec<String> = alle
                     .iter()
-                    .filter(|el| soll.get(el.as_str()).copied().unwrap_or(0) != ist.get(el.as_str()).copied().unwrap_or(0))
+                    .filter(|el| {
+                        soll.get(el.as_str()).copied().unwrap_or(0)
+                            != ist.get(el.as_str()).copied().unwrap_or(0)
+                    })
                     .map(|el| {
                         format!(
                             "{el}: {} statt {}",
@@ -687,7 +722,10 @@ mod tests {
 
     #[test]
     fn struktur_check() {
-        assert_eq!(check_struktur("CCO", "C2H6O", Some("CH3-CH2-OH")), (true, String::new()));
+        assert_eq!(
+            check_struktur("CCO", "C2H6O", Some("CH3-CH2-OH")),
+            (true, String::new())
+        );
         let (ok, m) = check_struktur("CCO", "CH4", None);
         assert!(!ok);
         assert!(m.contains("Summenformel"));

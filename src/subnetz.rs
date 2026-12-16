@@ -28,9 +28,7 @@ pub fn parse_interface(text: &str) -> Result<(IpAddr, u8), String> {
         .map_err(|_| format!("{text:?} ist keine IP-Adresse"))?;
     let max = if addr.is_ipv4() { 32 } else { 128 };
     let praefix: u8 = match praefix {
-        Some(p) => p
-            .parse()
-            .map_err(|_| format!("ungültiges Präfix {p:?}"))?,
+        Some(p) => p.parse().map_err(|_| format!("ungültiges Präfix {p:?}"))?,
         None => max,
     };
     if praefix > max {
@@ -55,11 +53,7 @@ pub fn subnetz_werte(netz: &str) -> Result<NetzWerte, String> {
                     Ipv4Addr::from(broadcast_u - 1),
                 )
             } else {
-                (
-                    anz,
-                    Ipv4Addr::from(netz_u),
-                    Ipv4Addr::from(broadcast_u),
-                )
+                (anz, Ipv4Addr::from(netz_u), Ipv4Addr::from(broadcast_u))
             };
             Ok(NetzWerte {
                 netzadresse: Ipv4Addr::from(netz_u).to_string(),
@@ -115,7 +109,12 @@ fn ip_gleich(a: &str, b: &str) -> bool {
 pub fn check_subnetz(netz: &str, erwartet: &SubnetzWerte) -> (bool, String) {
     let w = match subnetz_werte(netz) {
         Ok(w) => w,
-        Err(e) => return (false, format!("{netz:?} ist keine gültige Adresse mit Präfix ({e})")),
+        Err(e) => {
+            return (
+                false,
+                format!("{netz:?} ist keine gültige Adresse mit Präfix ({e})"),
+            )
+        }
     };
     let mut probleme = Vec::new();
     macro_rules! text {
@@ -127,16 +126,16 @@ pub fn check_subnetz(netz: &str, erwartet: &SubnetzWerte) -> (bool, String) {
                             probleme.push(format!("{}: angegeben {}, richtig {}", $key, soll, ist));
                         }
                     }
-                    None => probleme.push(format!(
-                        "{} gibt es bei IPv{} nicht",
-                        $key,
-                        w.version
-                    )),
+                    None => probleme.push(format!("{} gibt es bei IPv{} nicht", $key, w.version)),
                 }
             }
         };
     }
-    text!(erwartet.netzadresse, Some(w.netzadresse.clone()), "netzadresse");
+    text!(
+        erwartet.netzadresse,
+        Some(w.netzadresse.clone()),
+        "netzadresse"
+    );
     text!(erwartet.broadcast, w.broadcast, "broadcast");
     text!(erwartet.erster_host, w.erster_host, "erster_host");
     text!(erwartet.letzter_host, w.letzter_host, "letzter_host");
@@ -203,9 +202,14 @@ mod tests {
 
     #[test]
     fn check_meldungen() {
-        let nur_netz: SubnetzWerte = serde_json::from_str(r#"{"netzadresse":"192.168.1.0"}"#).unwrap();
-        assert_eq!(check_subnetz("192.168.1.10/24", &nur_netz), (true, String::new()));
-        let falsch: SubnetzWerte = serde_json::from_str(r#"{"netzadresse":"192.168.1.5","hosts":200}"#).unwrap();
+        let nur_netz: SubnetzWerte =
+            serde_json::from_str(r#"{"netzadresse":"192.168.1.0"}"#).unwrap();
+        assert_eq!(
+            check_subnetz("192.168.1.10/24", &nur_netz),
+            (true, String::new())
+        );
+        let falsch: SubnetzWerte =
+            serde_json::from_str(r#"{"netzadresse":"192.168.1.5","hosts":200}"#).unwrap();
         let (ok, meldung) = check_subnetz("192.168.1.10/24", &falsch);
         assert!(!ok);
         assert!(meldung.contains("netzadresse"));

@@ -194,12 +194,7 @@ pub fn check_sql(
         (ist, soll)
     };
     for (zi, zs) in ist.iter().zip(soll.iter()) {
-        if zi.len() != zs.len()
-            || !zi
-                .iter()
-                .zip(zs.iter())
-                .all(|(a, b)| zelle_gleich(a, b))
-        {
+        if zi.len() != zs.len() || !zi.iter().zip(zs.iter()).all(|(a, b)| zelle_gleich(a, b)) {
             return (
                 false,
                 format!(
@@ -225,7 +220,10 @@ mod tests {
         assert_eq!(r.fehler, None);
         assert_eq!(r.spalten, ["id", "name"]);
         assert_eq!(r.zeilen.len(), 3);
-        assert_eq!(r.zeilen[0], [SqlWert::Ganz(1), SqlWert::Text("Anna".into())]);
+        assert_eq!(
+            r.zeilen[0],
+            [SqlWert::Ganz(1), SqlWert::Text("Anna".into())]
+        );
         assert_eq!(r.zeilen[2][1], SqlWert::Nichts);
     }
 
@@ -239,7 +237,10 @@ mod tests {
 
     #[test]
     fn mehrere_anweisungen_letzte_zaehlt() {
-        let r = sql_ausfuehren(SCHEMA, "UPDATE schueler SET note = 1; SELECT count(*) AS n FROM schueler;");
+        let r = sql_ausfuehren(
+            SCHEMA,
+            "UPDATE schueler SET note = 1; SELECT count(*) AS n FROM schueler;",
+        );
         assert_eq!(r.fehler, None);
         assert_eq!(r.spalten, ["n"]);
         assert_eq!(r.zeilen, [[SqlWert::Ganz(3)]]);
@@ -266,28 +267,58 @@ mod tests {
     #[test]
     fn check_vergleicht() {
         assert_eq!(
-            check_sql(SCHEMA, "SELECT name FROM schueler WHERE id = 1", &[vec!["Anna".into()]], false),
+            check_sql(
+                SCHEMA,
+                "SELECT name FROM schueler WHERE id = 1",
+                &[vec!["Anna".into()]],
+                false
+            ),
             (true, String::new())
         );
-        let (ok, m) = check_sql(SCHEMA, "SELECT count(*) FROM schueler", &[vec!["2".into()]], false);
+        let (ok, m) = check_sql(
+            SCHEMA,
+            "SELECT count(*) FROM schueler",
+            &[vec!["2".into()]],
+            false,
+        );
         assert!(!ok);
         assert!(m.contains("erwartet"));
         // Zahlen mit Komma und NULL/None zählen als gleich
-        assert!(check_sql(SCHEMA, "SELECT note FROM schueler WHERE id=1", &[vec!["1,5".into()]], false).0);
-        assert!(check_sql(SCHEMA, "SELECT name FROM schueler WHERE id=3", &[vec!["NULL".into()]], false).0);
-        assert!(check_sql(
-            SCHEMA,
-            "SELECT id FROM schueler ORDER BY id",
-            &[vec!["3".into()], vec!["2".into()], vec!["1".into()]],
-            false
-        )
-        .0);
-        assert!(!check_sql(
-            SCHEMA,
-            "SELECT id FROM schueler ORDER BY id",
-            &[vec!["3".into()], vec!["2".into()], vec!["1".into()]],
-            true
-        )
-        .0);
+        assert!(
+            check_sql(
+                SCHEMA,
+                "SELECT note FROM schueler WHERE id=1",
+                &[vec!["1,5".into()]],
+                false
+            )
+            .0
+        );
+        assert!(
+            check_sql(
+                SCHEMA,
+                "SELECT name FROM schueler WHERE id=3",
+                &[vec!["NULL".into()]],
+                false
+            )
+            .0
+        );
+        assert!(
+            check_sql(
+                SCHEMA,
+                "SELECT id FROM schueler ORDER BY id",
+                &[vec!["3".into()], vec!["2".into()], vec!["1".into()]],
+                false
+            )
+            .0
+        );
+        assert!(
+            !check_sql(
+                SCHEMA,
+                "SELECT id FROM schueler ORDER BY id",
+                &[vec!["3".into()], vec!["2".into()], vec!["1".into()]],
+                true
+            )
+            .0
+        );
     }
 }

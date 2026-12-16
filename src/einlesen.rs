@@ -11,7 +11,16 @@ use std::hash::{Hash, Hasher};
 use std::io::Read;
 use std::path::Path;
 
-pub const DOK_ENDUNGEN: [&str; 8] = [".md", ".markdown", ".txt", ".docx", ".pptx", ".pdf", ".html", ".htm"];
+pub const DOK_ENDUNGEN: [&str; 8] = [
+    ".md",
+    ".markdown",
+    ".txt",
+    ".docx",
+    ".pptx",
+    ".pdf",
+    ".html",
+    ".htm",
+];
 pub const MAX_BILDER: usize = 40;
 pub const MIN_BILD_PIXEL: u64 = 140 * 140;
 pub const SCAN_MIN_ZEICHEN: usize = 40;
@@ -60,8 +69,12 @@ pub fn text_lesen(daten: &[u8]) -> String {
 }
 
 fn aufraeumen(md: &str) -> String {
-    let mut md = md.replace("\r\n", "\n").replace('\u{00a0}', " ").replace('\u{200b}', "");
-    let ersetzen = |text: &str, re: &regex::Regex, mit: &str| re.replace_all(text, mit).into_owned();
+    let mut md = md
+        .replace("\r\n", "\n")
+        .replace('\u{00a0}', " ")
+        .replace('\u{200b}', "");
+    let ersetzen =
+        |text: &str, re: &regex::Regex, mit: &str| re.replace_all(text, mit).into_owned();
     let re = regex::Regex::new(r"[ \t]+\n").unwrap();
     md = ersetzen(&md, &re, "\n");
     let re = regex::Regex::new(r"\n{3,}").unwrap();
@@ -95,7 +108,9 @@ fn markdown_aufraeumen(daten: &[u8]) -> String {
         .into_owned();
     let re = regex::Regex::new(r"(?s)(^|[^\\])\$\$(.+?)\$\$").unwrap();
     md = re
-        .replace_all(&md, |m: &regex::Captures| format!("{}\\[{}\\]", &m[1], m[2].trim()))
+        .replace_all(&md, |m: &regex::Captures| {
+            format!("{}\\[{}\\]", &m[1], m[2].trim())
+        })
         .into_owned();
     let re = regex::Regex::new(r"\$([^$\n]+?)\$").unwrap();
     let mut out = String::new();
@@ -207,18 +222,30 @@ fn html_entity_decode(text: &str) -> String {
 
 /// Sehr einfacher HTML→Markdown-Umweg: entfernt Gerüst-Tags, behält Überschriften,
 /// Absätze, Listen und Tabellen.
-pub fn html_zu_md(html: &str, sammler: &mut Sammler, extra_bilder: &[(String, Vec<u8>, String)]) -> String {
+pub fn html_zu_md(
+    html: &str,
+    sammler: &mut Sammler,
+    extra_bilder: &[(String, Vec<u8>, String)],
+) -> String {
     let mut titel = String::new();
-    if let Some(m) = regex::Regex::new(r"(?is)<title[^>]*>(.*?)</title>").unwrap().captures(html) {
+    if let Some(m) = regex::Regex::new(r"(?is)<title[^>]*>(.*?)</title>")
+        .unwrap()
+        .captures(html)
+    {
         titel = html_entity_decode(&m[1].split_whitespace().collect::<Vec<_>>().join(" "));
     }
     let mut html = html.to_string();
     // MathML/MathJax-Reste als TeX-Ersatz: Annotation mit TeX
-    let re = regex::Regex::new(r#"(?is)<annotation[^>]*encoding="[^"]*tex[^"]*"[^>]*>(.*?)</annotation>"#).unwrap();
+    let re = regex::Regex::new(
+        r#"(?is)<annotation[^>]*encoding="[^"]*tex[^"]*"[^>]*>(.*?)</annotation>"#,
+    )
+    .unwrap();
     html = re.replace_all(&html, "\\[$1\\]").into_owned();
-    for tag in ["script", "style", "noscript", "nav", "footer", "aside", "form", "button", "iframe",
-                "template", "select", "input", "svg", "canvas", "video", "audio", "object", "embed",
-                "link", "meta", "head"] {
+    for tag in [
+        "script", "style", "noscript", "nav", "footer", "aside", "form", "button", "iframe",
+        "template", "select", "input", "svg", "canvas", "video", "audio", "object", "embed",
+        "link", "meta", "head",
+    ] {
         let re = regex::Regex::new(&format!(r"(?is)<{tag}\b[^>]*>.*?</{tag}\s*>")).unwrap();
         html = re.replace_all(&html, "").into_owned();
         let re = regex::Regex::new(&format!(r"(?is)<{tag}\b[^>]*/?>")).unwrap();
@@ -279,9 +306,15 @@ pub fn html_zu_md(html: &str, sammler: &mut Sammler, extra_bilder: &[(String, Ve
     // Absätze, Zeilenumbrüche, Listen
     let re = regex::Regex::new(r"(?is)<li\b[^>]*>(.*?)</li\s*>").unwrap();
     html = re.replace_all(&html, "\n- $1").into_owned();
-    let re = regex::Regex::new(r"(?is)<(p|div|section|article|main|header|blockquote|pre|tr|ul|ol|dl|dt|dd)\b[^>]*>").unwrap();
+    let re = regex::Regex::new(
+        r"(?is)<(p|div|section|article|main|header|blockquote|pre|tr|ul|ol|dl|dt|dd)\b[^>]*>",
+    )
+    .unwrap();
     html = re.replace_all(&html, "\n\n").into_owned();
-    let re = regex::Regex::new(r"(?is)</(p|div|section|article|main|header|blockquote|pre|tr|ul|ol|dl|dt|dd)\s*>").unwrap();
+    let re = regex::Regex::new(
+        r"(?is)</(p|div|section|article|main|header|blockquote|pre|tr|ul|ol|dl|dt|dd)\s*>",
+    )
+    .unwrap();
     html = re.replace_all(&html, "\n\n").into_owned();
     let re = regex::Regex::new(r"(?is)<br\s*/?>").unwrap();
     html = re.replace_all(&html, "\n").into_owned();
@@ -359,14 +392,20 @@ fn base64_lesen(text: &str) -> Result<Vec<u8>, String> {
 }
 
 fn google_editor_seiten(html: &str) -> Option<Vec<DynamicImage>> {
-    if !html.contains("kix-") || (!html.contains("docs.google.com") && !html.contains("Google Docs")) {
+    if !html.contains("kix-")
+        || (!html.contains("docs.google.com") && !html.contains("Google Docs"))
+    {
         return None;
     }
     let re = regex::Regex::new(r"data:image/(?:png|jpeg|webp);base64,([A-Za-z0-9+/=]+)").unwrap();
     let mut seiten = Vec::new();
     for m in re.captures_iter(html) {
-        let Ok(daten) = base64_lesen(&m[1]) else { continue };
-        let Ok(im) = image::load_from_memory(&daten) else { continue };
+        let Ok(daten) = base64_lesen(&m[1]) else {
+            continue;
+        };
+        let Ok(im) = image::load_from_memory(&daten) else {
+            continue;
+        };
         let (b, h) = (im.width(), im.height());
         if b >= 700 && (1.25..=1.6).contains(&(h as f64 / b as f64)) {
             seiten.push(im);
@@ -380,7 +419,9 @@ fn google_editor_seiten(html: &str) -> Option<Vec<DynamicImage>> {
 fn zip_text(daten: &[u8], name: &str) -> Result<String, String> {
     let leser = std::io::Cursor::new(daten);
     let mut archiv = zip::ZipArchive::new(leser).map_err(|e| format!("ZIP nicht lesbar ({e})"))?;
-    let mut datei = archiv.by_name(name).map_err(|e| format!("{name} fehlt ({e})"))?;
+    let mut datei = archiv
+        .by_name(name)
+        .map_err(|e| format!("{name} fehlt ({e})"))?;
     let mut text = String::new();
     datei
         .read_to_string(&mut text)
@@ -394,11 +435,18 @@ fn zip_bilder(daten: &[u8], praefix: &str, sammler: &mut Sammler) {
         return;
     };
     let namen: Vec<String> = (0..archiv.len())
-        .filter_map(|i| archiv.by_index(i).ok().and_then(|f| f.name().ok().map(|n| n.to_string())))
+        .filter_map(|i| {
+            archiv
+                .by_index(i)
+                .ok()
+                .and_then(|f| f.name().ok().map(|n| n.to_string()))
+        })
         .filter(|n| n.starts_with(praefix))
         .collect();
     for name in namen {
-        let Ok(mut datei) = archiv.by_name(&name) else { continue };
+        let Ok(mut datei) = archiv.by_name(&name) else {
+            continue;
+        };
         let mut roh = Vec::new();
         if datei.read_to_end(&mut roh).is_ok() {
             let alt = Path::new(&name)
@@ -543,12 +591,16 @@ fn pptx_folie(xml: &str) -> String {
 
 // ---------------------------------------------------------------- PDF
 
-fn pdf_text_und_scans(daten: &[u8], sammler: &mut Sammler) -> Result<(String, Vec<DynamicImage>), EinleseFehler> {
+fn pdf_text_und_scans(
+    daten: &[u8],
+    sammler: &mut Sammler,
+) -> Result<(String, Vec<DynamicImage>), EinleseFehler> {
     let temp = tempfile::Builder::new()
         .suffix(".pdf")
         .tempfile()
         .map_err(|e| EinleseFehler(format!("PDF nicht lesbar ({e})")))?;
-    std::fs::write(temp.path(), daten).map_err(|e| EinleseFehler(format!("PDF nicht lesbar ({e})")))?;
+    std::fs::write(temp.path(), daten)
+        .map_err(|e| EinleseFehler(format!("PDF nicht lesbar ({e})")))?;
     let ausgabe = std::process::Command::new("pdftotext")
         .arg("-enc")
         .arg("UTF-8")
@@ -584,7 +636,10 @@ fn pdf_text_und_scans(daten: &[u8], sammler: &mut Sammler) -> Result<(String, Ve
             continue;
         }
         let re = regex::Regex::new(r"(\w)-\r?\n(\w)").unwrap();
-        let seite = re.replace_all(seite, "$1$2").replace("\r\n", "\n").replace('\r', "\n");
+        let seite = re
+            .replace_all(seite, "$1$2")
+            .replace("\r\n", "\n")
+            .replace('\r', "\n");
         teile.push(format!("## Seite {}\n\n{}", i + 1, seite.trim()));
     }
     let _ = sammler;
@@ -657,7 +712,12 @@ pub fn einlesen(name: &str, daten: &[u8]) -> Result<Eingelesen, EinleseFehler> {
             let mut archiv = zip::ZipArchive::new(leser)
                 .map_err(|e| EinleseFehler(format!("PowerPoint-Datei nicht lesbar ({e})")))?;
             let mut folien: Vec<String> = (0..archiv.len())
-                .filter_map(|i| archiv.by_index(i).ok().and_then(|f| f.name().ok().map(|n| n.to_string())))
+                .filter_map(|i| {
+                    archiv
+                        .by_index(i)
+                        .ok()
+                        .and_then(|f| f.name().ok().map(|n| n.to_string()))
+                })
                 .filter(|n| n.starts_with("ppt/slides/slide") && n.ends_with(".xml"))
                 .collect();
             folien.sort_by_key(|n| {
@@ -704,7 +764,10 @@ pub fn einlesen(name: &str, daten: &[u8]) -> Result<Eingelesen, EinleseFehler> {
             let html = text_lesen(daten);
             if let Some(seiten) = google_editor_seiten(&html) {
                 if seiten.is_empty() {
-                    let kurz = GOOGLE_HINWEIS.split(" Die enthaltenen").next().unwrap_or("");
+                    let kurz = GOOGLE_HINWEIS
+                        .split(" Die enthaltenen")
+                        .next()
+                        .unwrap_or("");
                     return Err(EinleseFehler(format!("{kurz} Es wurden keine Seiten gefunden. Bitte in Google Docs „Datei → Herunterladen → Microsoft Word (.docx)“ wählen.")));
                 }
                 return Ok(Eingelesen {
@@ -723,11 +786,17 @@ pub fn einlesen(name: &str, daten: &[u8]) -> Result<Eingelesen, EinleseFehler> {
     let hinweise = if scans.is_empty() {
         Vec::new()
     } else {
-        vec!["Gescannte PDF-Seiten ohne Text werden wie Fotos von der KI abgeschrieben.".to_string()]
+        vec![
+            "Gescannte PDF-Seiten ohne Text werden wie Fotos von der KI abgeschrieben.".to_string(),
+        ]
     };
     let _ = wurzel();
     Ok(Eingelesen {
-        md: if md.trim().is_empty() { String::new() } else { md },
+        md: if md.trim().is_empty() {
+            String::new()
+        } else {
+            md
+        },
         bilder: sammler.bilder,
         scanseiten: scans,
         hinweise,
@@ -775,7 +844,10 @@ pub fn ueberschriften(md: &str) -> Vec<Ueberschrift> {
             .find(|x| x.ebene <= out[k].ebene)
             .map(|x| x.zeile)
             .unwrap_or(zeilen.len());
-        out[k].zeichen = zeilen[out[k].zeile + 1..ende].iter().map(|z| z.chars().count()).sum();
+        out[k].zeichen = zeilen[out[k].zeile + 1..ende]
+            .iter()
+            .map(|z| z.chars().count())
+            .sum();
     }
     out
 }

@@ -161,8 +161,10 @@ pub fn auswahl_speichern(
     projekt: &Projekt,
     eintraege: &[AuswahlEintrag],
 ) -> Ergebnis<FormelAuswahl> {
-    let gueltig: std::collections::HashSet<String> =
-        formeln(&projekt.inhalt()?).into_iter().map(|f| f.id).collect();
+    let gueltig: std::collections::HashSet<String> = formeln(&projekt.inhalt()?)
+        .into_iter()
+        .map(|f| f.id)
+        .collect();
     let mut neu: Vec<AuswahlEintrag> = Vec::new();
     for e in eintraege {
         if !gueltig.contains(&e.block_id) {
@@ -263,7 +265,8 @@ fn tex_re() -> &'static regex::Regex {
     static RE: OnceLock<regex::Regex> = OnceLock::new();
     // abgesetzt: \[…\] und $$…$$; im Text: \(…\) und $…$ (nicht an Leerraum grenzend)
     RE.get_or_init(|| {
-        regex::Regex::new(r"(?s)\\\[(.+?)\\\]|\$\$(.+?)\$\$|\\\((.+?)\\\)|\$([^$\n]*?\S)\$").unwrap()
+        regex::Regex::new(r"(?s)\\\[(.+?)\\\]|\$\$(.+?)\$\$|\\\((.+?)\\\)|\$([^$\n]*?\S)\$")
+            .unwrap()
     })
 }
 
@@ -473,7 +476,10 @@ fn eingabe(projekt: &Projekt, gewaehlt: &[(FormelInfo, AuswahlEintrag)]) -> Erge
             },
             "erklaerung": if e.erklaerung { erklaerung_stuecke(f.erklaerung_md.as_deref()) } else { Vec::new() },
         });
-        if let Some(liste) = themen[index].get_mut("formeln").and_then(Value::as_array_mut) {
+        if let Some(liste) = themen[index]
+            .get_mut("formeln")
+            .and_then(Value::as_array_mut)
+        {
             liste.push(formel);
         }
     }
@@ -524,14 +530,21 @@ pub fn erzeugen(projekt: &Projekt, eintraege: Option<&[AuswahlEintrag]>) -> Erge
     let aus = tmp.path().join("formelsammlung.pdf");
     std::fs::write(&ein, serde_json::to_string(&eingabe(projekt, &gewaehlt)?)?)?;
     let mut cmd = std::process::Command::new(node_befehl());
-    cmd.arg(crate::config::wurzel().join("node").join("formelsammlung.js"))
-        .arg(&ein)
-        .arg(&aus)
-        .current_dir(crate::config::wurzel());
-    let ausgabe = ausfuehren(&mut cmd, None, Duration::from_secs(ZEITLIMIT)).map_err(|e| match e.kind() {
-        std::io::ErrorKind::TimedOut => FormelFehler::PdfFehler(format!("Zeitüberschreitung nach {ZEITLIMIT} s")),
-        _ => FormelFehler::PdfFehler(format!("Node nicht startbar: {e}")),
-    })?;
+    cmd.arg(
+        crate::config::wurzel()
+            .join("node")
+            .join("formelsammlung.js"),
+    )
+    .arg(&ein)
+    .arg(&aus)
+    .current_dir(crate::config::wurzel());
+    let ausgabe =
+        ausfuehren(&mut cmd, None, Duration::from_secs(ZEITLIMIT)).map_err(|e| match e.kind() {
+            std::io::ErrorKind::TimedOut => {
+                FormelFehler::PdfFehler(format!("Zeitüberschreitung nach {ZEITLIMIT} s"))
+            }
+            _ => FormelFehler::PdfFehler(format!("Node nicht startbar: {e}")),
+        })?;
     if !ausgabe.status.success() {
         let text = if ausgabe.stderr.is_empty() {
             ausgabe.stdout_text()
@@ -549,8 +562,9 @@ pub fn erzeugen(projekt: &Projekt, eintraege: Option<&[AuswahlEintrag]>) -> Erge
             .collect();
         return Err(FormelFehler::PdfFehler(text));
     }
-    let erg: Value = serde_json::from_str(&ausgabe.stdout_text())
-        .map_err(|_| FormelFehler::PdfFehler("Ungültige Antwort von node/formelsammlung.js".into()))?;
+    let erg: Value = serde_json::from_str(&ausgabe.stdout_text()).map_err(|_| {
+        FormelFehler::PdfFehler("Ungültige Antwort von node/formelsammlung.js".into())
+    })?;
     if !erg.get("ok").and_then(Value::as_bool).unwrap_or(false) {
         let meldung = erg
             .get("meldung")
@@ -559,7 +573,9 @@ pub fn erzeugen(projekt: &Projekt, eintraege: Option<&[AuswahlEintrag]>) -> Erge
         return Err(FormelFehler::PdfFehler(meldung.to_string()));
     }
     if !aus.exists() {
-        return Err(FormelFehler::PdfFehler("Node hat keine PDF-Datei geschrieben".into()));
+        return Err(FormelFehler::PdfFehler(
+            "Node hat keine PDF-Datei geschrieben".into(),
+        ));
     }
     if erg.get("formeln").and_then(Value::as_i64).unwrap_or(0) == 0 {
         let gruende: Vec<&str> = erg
@@ -612,8 +628,10 @@ pub fn erzeugen(projekt: &Projekt, eintraege: Option<&[AuswahlEintrag]>) -> Erge
     let mut a = auswahl_laden(projekt)?;
     a.letzte_erzeugung = Some(le.clone());
     atomar_schreiben(&pfad(projekt), &serde_json::to_string_pretty(&a)?)?;
-    Ok(json!({"ok": true, "formeln": le.formeln, "seiten": le.seiten,
-              "warnungen": warnungen, "zeit": zeit}))
+    Ok(
+        json!({"ok": true, "formeln": le.formeln, "seiten": le.seiten,
+              "warnungen": warnungen, "zeit": zeit}),
+    )
 }
 
 #[cfg(test)]
@@ -649,7 +667,9 @@ mod tests {
 
     #[test]
     fn auswahl_regeln() {
-        let _sperre = crate::test_env::PROJEKTE.lock().unwrap_or_else(|e| e.into_inner());
+        let _sperre = crate::test_env::PROJEKTE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let ordner = tempfile::tempdir().unwrap();
         let alt = std::env::var_os("GENUT_PROJEKTE");
         std::env::set_var("GENUT_PROJEKTE", ordner.path().join("projekte"));
@@ -662,15 +682,30 @@ mod tests {
         let gespeichert = auswahl_speichern(
             &p,
             &[
-                AuswahlEintrag { block_id: erster.clone(), variablen: false, erklaerung: true },
-                AuswahlEintrag { block_id: erster.clone(), variablen: true, erklaerung: false },
+                AuswahlEintrag {
+                    block_id: erster.clone(),
+                    variablen: false,
+                    erklaerung: true,
+                },
+                AuswahlEintrag {
+                    block_id: erster.clone(),
+                    variablen: true,
+                    erklaerung: false,
+                },
             ],
         )
         .unwrap();
         assert_eq!(gespeichert.eintraege.len(), 1);
         assert!(gespeichert.eintraege[0].variablen);
         assert!(matches!(
-            auswahl_speichern(&p, &[AuswahlEintrag { block_id: "gibt-es-nicht".into(), variablen: true, erklaerung: false }]),
+            auswahl_speichern(
+                &p,
+                &[AuswahlEintrag {
+                    block_id: "gibt-es-nicht".into(),
+                    variablen: true,
+                    erklaerung: false
+                }]
+            ),
             Err(FormelFehler::UnbekannteFormel(_))
         ));
         assert!(pdf_info(&p).unwrap().is_none());

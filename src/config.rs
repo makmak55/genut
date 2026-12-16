@@ -38,7 +38,11 @@ pub fn node_befehl() -> String {
         }
     }
     for kandidat in [
-        wurzel().join(".werkzeuge").join("node").join("bin").join("node"),
+        wurzel()
+            .join(".werkzeuge")
+            .join("node")
+            .join("bin")
+            .join("node"),
         wurzel().join(".werkzeuge").join("node").join("node.exe"),
     ] {
         if kandidat.exists() {
@@ -71,10 +75,7 @@ pub fn standard() -> Table {
     gemini.insert("modell".into(), Value::String(String::new()));
 
     let mut ollama = Table::new();
-    ollama.insert(
-        "url".into(),
-        Value::String("http://localhost:11434".into()),
-    );
+    ollama.insert("url".into(), Value::String("http://localhost:11434".into()));
     ollama.insert("modell".into(), Value::String("gemma3:4b".into()));
 
     let mut pages = Table::new();
@@ -145,9 +146,7 @@ impl ConfigWert {
     fn als_toml(&self) -> Value {
         match self {
             Self::Text(text) => Value::String(text.clone()),
-            Self::Liste(liste) => {
-                Value::Array(liste.iter().cloned().map(Value::String).collect())
-            }
+            Self::Liste(liste) => Value::Array(liste.iter().cloned().map(Value::String).collect()),
         }
     }
 }
@@ -229,7 +228,13 @@ fn ersetzt(text: &str, abschnitt: &str, schluessel: &str, wert: &str) -> String 
                 let zeilenende = alt[alt.trim_end_matches(['\r', '\n']).len()..].to_string();
                 zeilen.splice(
                     i..ende,
-                    [format!("{}{}{}{}", &treffer[1], wert, kommentar(&alt), zeilenende)],
+                    [format!(
+                        "{}{}{}{}",
+                        &treffer[1],
+                        wert,
+                        kommentar(&alt),
+                        zeilenende
+                    )],
                 );
                 return zeilen.concat();
             }
@@ -263,11 +268,7 @@ fn ersetzt(text: &str, abschnitt: &str, schluessel: &str, wert: &str) -> String 
 static SCHREIBSPERRE: Mutex<()> = Mutex::new(());
 
 /// Einen Wert in `config.toml` schreiben (atomar), Kommentare und andere Zeilen bleiben bytegleich.
-pub fn wert_setzen(
-    abschnitt: &str,
-    schluessel: &str,
-    wert: impl Into<ConfigWert>,
-) -> Result<()> {
+pub fn wert_setzen(abschnitt: &str, schluessel: &str, wert: impl Into<ConfigWert>) -> Result<()> {
     let _sperre = SCHREIBSPERRE.lock().unwrap_or_else(|e| e.into_inner());
     wert_setzen_ohne_sperre(abschnitt, schluessel, &wert.into())
 }
@@ -301,7 +302,10 @@ fn wert_setzen_ohne_sperre(abschnitt: &str, schluessel: &str, wert: &ConfigWert)
     }
     let eltern = pfad.parent().unwrap_or(Path::new("."));
     let mut tmp = tempfile::Builder::new()
-        .prefix(&format!(".{}.", pfad.file_name().unwrap_or_default().to_string_lossy()))
+        .prefix(&format!(
+            ".{}.",
+            pfad.file_name().unwrap_or_default().to_string_lossy()
+        ))
         .tempfile_in(eltern)?;
     tmp.write_all(neu.as_bytes())?;
     if let Ok(meta) = fs::metadata(&pfad) {
@@ -337,10 +341,13 @@ pub fn auswahl_ergaenzen() -> Result<Vec<String>> {
     if !fehlend.is_empty() {
         let pfad = config_pfad();
         if pfad.exists() {
-            fs::copy(&pfad, pfad.with_file_name(format!(
-                "{}.bak",
-                pfad.file_name().unwrap_or_default().to_string_lossy()
-            )))?;
+            fs::copy(
+                &pfad,
+                pfad.with_file_name(format!(
+                    "{}.bak",
+                    pfad.file_name().unwrap_or_default().to_string_lossy()
+                )),
+            )?;
         }
         let mut neu = auswahl;
         neu.extend(fehlend.iter().cloned());
@@ -425,12 +432,12 @@ modell = "gemma3:4b"
     fn zeile_ersetzen_alles_andere_bytegleich() {
         let s = Sandkasten::neu();
         s.schreiben(VORLAGE);
-        assert_eq!(
-            laden()["ollama"]["modell"].as_str(),
-            Some("gemma3:4b")
-        );
+        assert_eq!(laden()["ollama"]["modell"].as_str(), Some("gemma3:4b"));
         wert_setzen("ollama", "modell", "qwen3-vl:8b").unwrap();
-        assert_eq!(s.lesen(), VORLAGE.replace("modell = \"gemma3:4b\"", "modell = \"qwen3-vl:8b\""));
+        assert_eq!(
+            s.lesen(),
+            VORLAGE.replace("modell = \"gemma3:4b\"", "modell = \"qwen3-vl:8b\"")
+        );
         assert_eq!(laden()["ollama"]["modell"].as_str(), Some("qwen3-vl:8b"));
     }
 
@@ -504,16 +511,25 @@ modell = "gemma3:4b"
     fn liste_schreiben_auch_mehrzeilig() {
         let s = Sandkasten::neu();
         s.schreiben(VORLAGE);
-        wert_setzen("modell", "auswahl", vec!["ollama".to_string(), "gemini".to_string()]).unwrap();
+        wert_setzen(
+            "modell",
+            "auswahl",
+            vec!["ollama".to_string(), "gemini".to_string()],
+        )
+        .unwrap();
         assert_eq!(
             s.lesen(),
-            VORLAGE.replace(
-                "[\"claude_code\", \"gemini\"]",
-                "[\"ollama\", \"gemini\"]"
-            )
+            VORLAGE.replace("[\"claude_code\", \"gemini\"]", "[\"ollama\", \"gemini\"]")
         );
-        s.schreiben("[modell]\nauswahl = [\n  \"gemini\",  # [x]\n]  # Ende\nstandard = \"gemini\"\n");
-        wert_setzen("modell", "auswahl", vec!["gemini".to_string(), "ollama".to_string()]).unwrap();
+        s.schreiben(
+            "[modell]\nauswahl = [\n  \"gemini\",  # [x]\n]  # Ende\nstandard = \"gemini\"\n",
+        );
+        wert_setzen(
+            "modell",
+            "auswahl",
+            vec!["gemini".to_string(), "ollama".to_string()],
+        )
+        .unwrap();
         assert_eq!(
             s.lesen(),
             "[modell]\nauswahl = [\"gemini\", \"ollama\"]  # Ende\nstandard = \"gemini\"\n"
@@ -537,7 +553,10 @@ modell = "gemma3:4b"
         s.schreiben(VORLAGE);
         fs::set_permissions(s.cfg(), fs::Permissions::from_mode(0o644)).unwrap();
         wert_setzen("modell", "standard", "gemini").unwrap();
-        assert_eq!(fs::metadata(s.cfg()).unwrap().permissions().mode() & 0o777, 0o644);
+        assert_eq!(
+            fs::metadata(s.cfg()).unwrap().permissions().mode() & 0o777,
+            0o644
+        );
         let namen: Vec<String> = fs::read_dir(s.ordner.path())
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -600,7 +619,10 @@ modell = "gemma3:4b"
             .filter_map(Value::as_str)
             .map(str::to_string)
             .collect();
-        assert_eq!(auswahl, ["openai_kompatibel", "claude_code", "gemini", "ollama"]);
+        assert_eq!(
+            auswahl,
+            ["openai_kompatibel", "claude_code", "gemini", "ollama"]
+        );
     }
 
     #[test]

@@ -101,7 +101,9 @@ impl From<crate::projekt::ProjektFehler> for AppError {
 impl From<crate::pipeline::PipelineFehler> for AppError {
     fn from(error: crate::pipeline::PipelineFehler) -> Self {
         match error {
-            crate::pipeline::PipelineFehler::Abbruch => Self::Conflict("Auftrag abgebrochen".into()),
+            crate::pipeline::PipelineFehler::Abbruch => {
+                Self::Conflict("Auftrag abgebrochen".into())
+            }
             crate::pipeline::PipelineFehler::Wert(text) => Self::BadRequest(text),
             crate::pipeline::PipelineFehler::Modell(m) => Self::Internal(m.to_string()),
             crate::pipeline::PipelineFehler::Projekt(p) => p.into(),

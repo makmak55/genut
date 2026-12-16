@@ -49,7 +49,9 @@ fn tokenisieren(text: &str) -> Result<Vec<Tok>, String> {
         let ch = z[i];
         if ch.is_whitespace() {
             i += 1;
-        } else if ch.is_ascii_digit() || (ch == '.' && z.get(i + 1).is_some_and(char::is_ascii_digit)) {
+        } else if ch.is_ascii_digit()
+            || (ch == '.' && z.get(i + 1).is_some_and(char::is_ascii_digit))
+        {
             let start = i;
             while i < z.len() && z[i].is_ascii_digit() {
                 i += 1;
@@ -74,7 +76,10 @@ fn tokenisieren(text: &str) -> Result<Vec<Tok>, String> {
                 }
             }
             let text: String = z[start..i].iter().collect();
-            tokens.push(Tok::Zahl(text.parse().map_err(|_| format!("ungültige Zahl {text:?}"))?));
+            tokens.push(Tok::Zahl(
+                text.parse()
+                    .map_err(|_| format!("ungültige Zahl {text:?}"))?,
+            ));
         } else if ch.is_alphabetic() || ch == '_' {
             let start = i;
             while i < z.len() && (z[i].is_alphanumeric() || z[i] == '_') {
@@ -339,8 +344,12 @@ fn funktion(name: &str, args: &[Expr], werte: &HashMap<String, f64>) -> Result<f
         "Abs" => Ok(zahl(0)?.abs()),
         "floor" => Ok(zahl(0)?.floor()),
         "ceiling" => Ok(zahl(0)?.ceil()),
-        "Min" => args.iter().try_fold(f64::INFINITY, |m, a| Ok::<_, String>(m.min(auswerten(a, werte)?))),
-        "Max" => args.iter().try_fold(f64::NEG_INFINITY, |m, a| Ok::<_, String>(m.max(auswerten(a, werte)?))),
+        "Min" => args.iter().try_fold(f64::INFINITY, |m, a| {
+            Ok::<_, String>(m.min(auswerten(a, werte)?))
+        }),
+        "Max" => args.iter().try_fold(f64::NEG_INFINITY, |m, a| {
+            Ok::<_, String>(m.max(auswerten(a, werte)?))
+        }),
         "factorial" => {
             let n = zahl(0)?;
             if n < 0.0 || n.fract() != 0.0 || n > 170.0 {
@@ -380,22 +389,25 @@ fn funktion(name: &str, args: &[Expr], werte: &HashMap<String, f64>) -> Result<f
             auswerten(&e, werte)
         }
         "integrate" => {
-            let (var, von, bis) = match args.get(1) {
-                Some(Expr::Tuple(t)) if t.len() == 3 => (
-                    match &t[0] {
-                        Expr::Var(v) => v.clone(),
-                        _ => return Err("integrate: erste Angabe muss eine Variable sein".to_string()),
-                    },
-                    auswerten(&t[1], werte)?,
-                    auswerten(&t[2], werte)?,
-                ),
-                _ => {
-                    return Err(
+            let (var, von, bis) =
+                match args.get(1) {
+                    Some(Expr::Tuple(t)) if t.len() == 3 => (
+                        match &t[0] {
+                            Expr::Var(v) => v.clone(),
+                            _ => {
+                                return Err(
+                                    "integrate: erste Angabe muss eine Variable sein".to_string()
+                                )
+                            }
+                        },
+                        auswerten(&t[1], werte)?,
+                        auswerten(&t[2], werte)?,
+                    ),
+                    _ => return Err(
                         "integrate: nur bestimmte Integrale integrate(f, (x, a, b)) werden geprüft"
                             .to_string(),
-                    )
-                }
-            };
+                    ),
+                };
             let ausdruck = args[0].clone();
             let basis = werte.clone();
             simpson(
@@ -497,8 +509,16 @@ pub fn ableiten(expr: &Expr, x: &str) -> Result<Expr, String> {
         Expr::Var(v) => Expr::Zahl(if v == x { 1.0 } else { 0.0 }),
         Expr::Neg(e) => Expr::Neg(Box::new(ableiten(e, x)?)),
         Expr::Bin(op, a, b) => match op {
-            Op::Add => Expr::Bin(Op::Add, Box::new(ableiten(a, x)?), Box::new(ableiten(b, x)?)),
-            Op::Sub => Expr::Bin(Op::Sub, Box::new(ableiten(a, x)?), Box::new(ableiten(b, x)?)),
+            Op::Add => Expr::Bin(
+                Op::Add,
+                Box::new(ableiten(a, x)?),
+                Box::new(ableiten(b, x)?),
+            ),
+            Op::Sub => Expr::Bin(
+                Op::Sub,
+                Box::new(ableiten(a, x)?),
+                Box::new(ableiten(b, x)?),
+            ),
             Op::Mul => Expr::Bin(
                 Op::Add,
                 Box::new(Expr::Bin(Op::Mul, Box::new(ableiten(a, x)?), b.clone())),
@@ -657,14 +677,21 @@ pub fn check_numerisch(ausdruck: &str, erwartet: f64, toleranz: f64) -> (bool, S
     };
     let wert = match auswerten(&a, &HashMap::new()) {
         Ok(w) if w.is_finite() => w,
-        _ => return (false, format!("{ausdruck} ergibt keine reelle Zahl ({})", kurz(&a))),
+        _ => {
+            return (
+                false,
+                format!("{ausdruck} ergibt keine reelle Zahl ({})", kurz(&a)),
+            )
+        }
     };
     if (wert - erwartet).abs() <= toleranz {
         (true, String::new())
     } else {
         (
             false,
-            format!("angegeben {erwartet}, berechnet {wert:.6} für {ausdruck} (Toleranz {toleranz})"),
+            format!(
+                "angegeben {erwartet}, berechnet {wert:.6} für {ausdruck} (Toleranz {toleranz})"
+            ),
         )
     }
 }
@@ -702,7 +729,12 @@ pub fn check_loesungen(
                 Ok(v) => {
                     werte.insert(name.clone(), v);
                 }
-                Err(e) => return (false, format!("Lösung {name} = {wert:?} nicht auswertbar: {e}")),
+                Err(e) => {
+                    return (
+                        false,
+                        format!("Lösung {name} = {wert:?} nicht auswertbar: {e}"),
+                    )
+                }
             }
         }
         for gleichung in gleichungen {
@@ -711,7 +743,9 @@ pub fn check_loesungen(
                 Err(e) => return (false, format!("check nicht auswertbar: {e}")),
             };
             match auswerten(&expr, &werte) {
-                Ok(wert) if wert.abs() <= 1e-6 * 1.0f64.max(werte.values().fold(0.0, |m, v| m.max(v.abs()))) => {}
+                Ok(wert)
+                    if wert.abs()
+                        <= 1e-6 * 1.0f64.max(werte.values().fold(0.0, |m, v| m.max(v.abs()))) => {}
                 Ok(wert) => {
                     let text = loesung
                         .iter()
@@ -749,7 +783,9 @@ pub fn graph_pruefen(graph: &Graph) -> (Vec<String>, Vec<Option<String>>) {
             fehler.push(format!("Parameter {n}: min muss kleiner als max sein"));
         }
         if !(p.min <= p.start && p.start <= p.max) {
-            fehler.push(format!("Parameter {n}: start liegt nicht zwischen min und max"));
+            fehler.push(format!(
+                "Parameter {n}: start liegt nicht zwischen min und max"
+            ));
         }
         if p.schritt <= 0.0 || (p.max - p.min) / p.schritt > 1000.0 {
             fehler.push(format!(
@@ -811,7 +847,10 @@ pub fn graph_pruefen(graph: &Graph) -> (Vec<String>, Vec<Option<String>>) {
                 for (n, w) in pnamen.iter().zip(werte.iter()) {
                     belegung.insert(n.clone(), *w);
                 }
-                if auswerten(&expr, &belegung).map(|v| v.is_finite()).unwrap_or(false) {
+                if auswerten(&expr, &belegung)
+                    .map(|v| v.is_finite())
+                    .unwrap_or(false)
+                {
                     gut += 1;
                 }
             }
@@ -855,9 +894,7 @@ pub fn graph_pruefen(graph: &Graph) -> (Vec<String>, Vec<Option<String>>) {
         }
     }
     if let Some(fl) = &graph.flaeche {
-        if !(0 <= fl.funktion
-            && (fl.funktion as usize) < graph.funktionen.len()
-            && fl.von < fl.bis)
+        if !(0 <= fl.funktion && (fl.funktion as usize) < graph.funktionen.len() && fl.von < fl.bis)
         {
             fehler.push("flaeche: ungültiger Funktionsindex oder von >= bis".to_string());
         }
@@ -904,7 +941,11 @@ pub fn js_code(expr: &Expr) -> Result<String, String> {
                 "ln" | "log" => "Math.log".to_string(),
                 "Min" => "Math.min".to_string(),
                 "Max" => "Math.max".to_string(),
-                _ => return Err(format!("Funktion {name:?} lässt sich nicht als JS ausgeben")),
+                _ => {
+                    return Err(format!(
+                        "Funktion {name:?} lässt sich nicht als JS ausgeben"
+                    ))
+                }
             };
             format!("{name}({})", args.join(", "))
         }
@@ -922,23 +963,47 @@ mod tests {
         let mut w = HashMap::new();
         w.insert("x".to_string(), 2.0);
         assert_eq!(auswerten(&e, &w).unwrap(), 13.0);
-        assert_eq!(auswerten(&parsen("2^3^2").unwrap(), &HashMap::new()).unwrap(), 512.0);
+        assert_eq!(
+            auswerten(&parsen("2^3^2").unwrap(), &HashMap::new()).unwrap(),
+            512.0
+        );
         assert_eq!(auswerten(&parsen("-x^2").unwrap(), &w).unwrap(), -4.0);
-        assert_eq!(auswerten(&parsen("sqrt(16) + sin(pi/2)").unwrap(), &HashMap::new()).unwrap(), 5.0);
+        assert_eq!(
+            auswerten(&parsen("sqrt(16) + sin(pi/2)").unwrap(), &HashMap::new()).unwrap(),
+            5.0
+        );
     }
 
     #[test]
     fn gleich_mit_variablen() {
-        assert!(gleich(&parsen("(x+1)^2").unwrap(), &parsen("x^2 + 2x + 1").unwrap()));
-        assert!(!gleich(&parsen("(x+1)^2").unwrap(), &parsen("x^2 + 1").unwrap()));
-        assert!(gleich(&parsen("sin(x)^2 + cos(x)^2").unwrap(), &parsen("1").unwrap()));
-        assert!(gleich(&parsen("pi").unwrap(), &parsen("3.141592653589793").unwrap()));
+        assert!(gleich(
+            &parsen("(x+1)^2").unwrap(),
+            &parsen("x^2 + 2x + 1").unwrap()
+        ));
+        assert!(!gleich(
+            &parsen("(x+1)^2").unwrap(),
+            &parsen("x^2 + 1").unwrap()
+        ));
+        assert!(gleich(
+            &parsen("sin(x)^2 + cos(x)^2").unwrap(),
+            &parsen("1").unwrap()
+        ));
+        assert!(gleich(
+            &parsen("pi").unwrap(),
+            &parsen("3.141592653589793").unwrap()
+        ));
     }
 
     #[test]
     fn check_gleich_meldungen() {
-        assert_eq!(check_gleich("integrate(x**2, (x, 0, 2))", "8/3"), (true, String::new()));
-        assert_eq!(check_gleich("Rational(1, 3)", "0.3333333333333333"), (true, String::new()));
+        assert_eq!(
+            check_gleich("integrate(x**2, (x, 0, 2))", "8/3"),
+            (true, String::new())
+        );
+        assert_eq!(
+            check_gleich("Rational(1, 3)", "0.3333333333333333"),
+            (true, String::new())
+        );
         let (ok, m) = check_gleich("2+2", "5");
         assert!(!ok);
         assert!(m.contains("angegeben 5"));
@@ -947,7 +1012,10 @@ mod tests {
 
     #[test]
     fn numerisch() {
-        assert_eq!(check_numerisch("sqrt(2)", 1.414, 0.01), (true, String::new()));
+        assert_eq!(
+            check_numerisch("sqrt(2)", 1.414, 0.01),
+            (true, String::new())
+        );
         assert!(!check_numerisch("sqrt(2)", 1.5, 0.01).0);
         assert!(!check_numerisch("sqrt(-1)", 0.0, 0.01).0);
     }
@@ -990,7 +1058,10 @@ mod tests {
 
     #[test]
     fn js_ausgabe() {
-        assert_eq!(js_code(&parsen("x^2 + sin(x)").unwrap()).unwrap(), "(Math.pow(x, 2) + Math.sin(x))");
+        assert_eq!(
+            js_code(&parsen("x^2 + sin(x)").unwrap()).unwrap(),
+            "(Math.pow(x, 2) + Math.sin(x))"
+        );
         assert!(js_code(&parsen("(x, 1)").unwrap()).is_err());
     }
 
@@ -1034,6 +1105,8 @@ mod tests {
                 "parameter":[{"name":"a","min":-2,"max":2,"schritt":0.1,"start":1}]}}"#,
         );
         let (fehler, _) = graph_pruefen(&g);
-        assert!(fehler.iter().any(|f| f.contains("kommt in keiner Funktion vor")));
+        assert!(fehler
+            .iter()
+            .any(|f| f.contains("kommt in keiner Funktion vor")));
     }
 }

@@ -124,7 +124,12 @@ pub struct Fach {
 }
 
 impl Fach {
-    fn neu(name: &'static str, kurz: &'static str, profil: &'static str, hinweis: &'static str) -> Self {
+    fn neu(
+        name: &'static str,
+        kurz: &'static str,
+        profil: &'static str,
+        hinweis: &'static str,
+    ) -> Self {
         Self {
             name,
             kurz,
@@ -201,7 +206,15 @@ pub static FAECHER: LazyLock<HashMap<&'static str, Fach>> = LazyLock::new(|| {
             "Hauptsprache Python (numpy, pandas, scikit-learn, matplotlib).",
         ),
     );
-    faecher.insert("dbi", Fach::neu("Datenbanken und Informationssysteme", "DBI", "datenbanken", ""));
+    faecher.insert(
+        "dbi",
+        Fach::neu(
+            "Datenbanken und Informationssysteme",
+            "DBI",
+            "datenbanken",
+            "",
+        ),
+    );
     faecher.insert(
         "nscs",
         Fach::neu("Netzwerksysteme und Cybersecurity", "NSCS", "netzwerk", ""),

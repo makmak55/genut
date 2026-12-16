@@ -34,16 +34,13 @@ pub fn einheiten(thema: &Thema, doc: &Dokument) -> Vec<f64> {
 
 /// Last = Blöcke × 1 + Aufgaben × 2 + Quizfragen × 0,5 + Karten × 0,25, mindestens 1.
 pub fn last(thema: &Thema, doc: &Dokument) -> f64 {
-    einheiten(thema, doc)
-        .into_iter()
-        .sum::<f64>()
-        .max(1.0)
+    einheiten(thema, doc).into_iter().sum::<f64>().max(1.0)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::schema::{Aufgabe, Dokument, Karte, Quelle, Frage};
+    use crate::schema::{Aufgabe, Dokument, Frage, Karte, Quelle};
 
     fn doc_mit(thema_id: &str) -> Dokument {
         let roh = format!(
@@ -96,7 +93,10 @@ mod tests {
         let _: &Aufgabe = &doc.aufgaben[0];
         let _: &Karte = &doc.karten[0];
         let _: &Frage = &doc.quiz[0];
-        assert_eq!(doc.aufgaben.iter().filter(|a| a.thema_id == "t-1").count(), 1);
+        assert_eq!(
+            doc.aufgaben.iter().filter(|a| a.thema_id == "t-1").count(),
+            1
+        );
         assert_eq!(doc.quiz[0].quelle, Quelle::Ki);
     }
 }

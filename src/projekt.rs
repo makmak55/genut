@@ -61,9 +61,7 @@ pub fn atomar_schreiben(pfad: &Path, text: &str) -> std::io::Result<()> {
         ))
         .tempfile_in(eltern)?;
     tmp.write_all(text.as_bytes())?;
-    tmp.persist(pfad)
-        .map_err(|fehler| fehler.error)
-        .map(|_| ())
+    tmp.persist(pfad).map_err(|fehler| fehler.error).map(|_| ())
 }
 
 #[derive(Debug, Clone)]
@@ -108,10 +106,7 @@ impl Projekt {
     }
 
     /// Legt das Projekt an und ruft `bearbeiten` vor dem ersten Speichern der Metadaten auf.
-    pub fn anlegen_mit(
-        name: &str,
-        bearbeiten: impl FnOnce(&mut ProjektMeta),
-    ) -> Ergebnis<Self> {
+    pub fn anlegen_mit(name: &str, bearbeiten: impl FnOnce(&mut ProjektMeta)) -> Ergebnis<Self> {
         let basis = projekte_ordner();
         let slug = slug_aus(name);
         let mut kandidat = slug.clone();
@@ -201,7 +196,10 @@ impl Projekt {
             serde_json::Value::Object(map) => map,
             _ => unreachable!("ProjektMeta ist ein Objekt"),
         };
-        d.insert("hat_seite".into(), serde_json::Value::Bool(self.ausgabe().exists()));
+        d.insert(
+            "hat_seite".into(),
+            serde_json::Value::Bool(self.ausgabe().exists()),
+        );
         d.insert("laeuft".into(), serde_json::json!(laeuft));
         if self.hat_inhalt() {
             let doc = self.inhalt()?;
@@ -369,7 +367,10 @@ mod tests {
         let p3 = Projekt::anlegen("Test Integral").unwrap();
         assert_eq!(p3.slug(), "test-integral-3");
 
-        assert_eq!(Projekt::laden("test-integral").unwrap().slug(), "test-integral");
+        assert_eq!(
+            Projekt::laden("test-integral").unwrap().slug(),
+            "test-integral"
+        );
         assert!(matches!(
             Projekt::laden("../etc"),
             Err(ProjektFehler::NichtGefunden(_))
@@ -416,7 +417,9 @@ mod tests {
             p.inhalt_speichern(&doc).unwrap();
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
-        let anzahl = std::fs::read_dir(p.ordner().join("verlauf")).unwrap().count();
+        let anzahl = std::fs::read_dir(p.ordner().join("verlauf"))
+            .unwrap()
+            .count();
         assert_eq!(anzahl, VERLAUF_MAX);
         // Der neueste Verlauf entspricht dem vorletzten Stand.
         let mut dateien: Vec<PathBuf> = std::fs::read_dir(p.ordner().join("verlauf"))
@@ -425,7 +428,8 @@ mod tests {
             .collect();
         dateien.sort();
         let letzter: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(dateien.last().unwrap()).unwrap()).unwrap();
+            serde_json::from_str(&std::fs::read_to_string(dateien.last().unwrap()).unwrap())
+                .unwrap();
         assert_eq!(
             letzter["projekt"]["untertitel"],
             format!("Runde {}", VERLAUF_MAX + 2)

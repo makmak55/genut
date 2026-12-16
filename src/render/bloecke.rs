@@ -6,8 +6,8 @@ use super::{
 };
 use crate::faecher::Fach;
 use crate::schema::{
-    Block, BildBlock, DiagrammBlock, KlimadiagrammBlock, Pruefung, PruefungStatus, Quelle, SqlBlock,
-    StrukturBlock,
+    BildBlock, Block, DiagrammBlock, KlimadiagrammBlock, Pruefung, PruefungStatus, Quelle,
+    SqlBlock, StrukturBlock,
 };
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -68,7 +68,9 @@ pub fn badges(quelle: Quelle, pruefung: Option<&Pruefung>, ok_zeigen: bool) -> S
     }
     if let Some(p) = pruefung {
         if p.status == PruefungStatus::Ok && ok_zeigen {
-            out.push_str(r#"<span class="badge ok" title="Maschinell nachgerechnet">✓ geprüft</span>"#);
+            out.push_str(
+                r#"<span class="badge ok" title="Maschinell nachgerechnet">✓ geprüft</span>"#,
+            );
         }
         if p.status == PruefungStatus::NichtPruefbar {
             let _ = write!(
@@ -117,11 +119,17 @@ fn graph_html(kontext: &Kontext, id: &str, graph: &crate::schema::Graph) -> Stri
         let _ = write!(
             out,
             " {}",
-            esc(if f.label.is_empty() { &f.ausdruck } else { &f.label })
+            esc(if f.label.is_empty() {
+                &f.ausdruck
+            } else {
+                &f.label
+            })
         );
     }
-    out.push_str(r#""></canvas></div>
-  <div class="plot-legend">"#);
+    out.push_str(
+        r#""></canvas></div>
+  <div class="plot-legend">"#,
+    );
     for (i, f) in graph.funktionen.iter().enumerate() {
         let label = if f.label.is_empty() {
             format!("f{}", i + 1)
@@ -137,8 +145,10 @@ fn graph_html(kontext: &Kontext, id: &str, graph: &crate::schema::Graph) -> Stri
     }
     out.push_str("</div>\n");
     if !graph.parameter.is_empty() {
-        out.push_str(r#"  <div class="sliders">
-"#);
+        out.push_str(
+            r#"  <div class="sliders">
+"#,
+        );
         for p in &graph.parameter {
             let _ = write!(
                 out,
@@ -226,7 +236,9 @@ pub fn block(kontext: &mut Kontext, b: &Block, anker: bool) -> String {
                 md(Some(&x.md))
             );
             if !x.beispiele.is_empty() {
-                out.push_str(r#"  <div class="beispiele"><div class="eyebrow">Beispiele</div><ul>"#);
+                out.push_str(
+                    r#"  <div class="beispiele"><div class="eyebrow">Beispiele</div><ul>"#,
+                );
                 for beispiel in &x.beispiele {
                     let _ = write!(out, "<li>{}</li>", mdi(Some(beispiel)));
                 }
@@ -235,8 +247,10 @@ pub fn block(kontext: &mut Kontext, b: &Block, anker: bool) -> String {
             out.push_str("</div>");
         }
         Block::Formel(x) => {
-            out.push_str(r#"<figure class="formel">
-  <div class="box-k">"#);
+            out.push_str(
+                r#"<figure class="formel">
+  <div class="box-k">"#,
+            );
             if let Some(titel) = &x.titel {
                 let _ = write!(out, r#"<span class="formel-t">{}</span>"#, mdi(Some(titel)));
             }
@@ -259,7 +273,11 @@ pub fn block(kontext: &mut Kontext, b: &Block, anker: bool) -> String {
                 out.push_str("</dl>\n");
             }
             if let Some(erklaerung) = &x.erklaerung_md {
-                let _ = write!(out, r#"  <figcaption class="prose">{}</figcaption>"#, md(Some(erklaerung)));
+                let _ = write!(
+                    out,
+                    r#"  <figcaption class="prose">{}</figcaption>"#,
+                    md(Some(erklaerung))
+                );
                 out.push('\n');
             }
             if let Some(graph) = &x.graph {
@@ -269,8 +287,10 @@ pub fn block(kontext: &mut Kontext, b: &Block, anker: bool) -> String {
             out.push_str("</figure>");
         }
         Block::Graph(x) => {
-            out.push_str(r#"<figure class="graph-blk">
-  <div class="box-k">"#);
+            out.push_str(
+                r#"<figure class="graph-blk">
+  <div class="box-k">"#,
+            );
             if let Some(titel) = &x.titel {
                 let _ = write!(out, r#"<span class="formel-t">{}</span>"#, mdi(Some(titel)));
             }
@@ -279,7 +299,11 @@ pub fn block(kontext: &mut Kontext, b: &Block, anker: bool) -> String {
             out.push_str(&graph_html(kontext, &x.id, &x.graph));
             out.push('\n');
             if let Some(erklaerung) = &x.erklaerung_md {
-                let _ = write!(out, r#"<figcaption class="prose">{}</figcaption>"#, md(Some(erklaerung)));
+                let _ = write!(
+                    out,
+                    r#"<figcaption class="prose">{}</figcaption>"#,
+                    md(Some(erklaerung))
+                );
                 out.push('\n');
             }
             out.push_str("</figure>");
@@ -293,8 +317,10 @@ pub fn block(kontext: &mut Kontext, b: &Block, anker: bool) -> String {
                 out.push_str(&badges(x.quelle, x.pruefung.as_ref(), false));
                 out.push_str("</div>\n");
             }
-            out.push_str(r#"<div class="tbl-wrap" tabindex="0"><table>
-    <thead><tr>"#);
+            out.push_str(
+                r#"<div class="tbl-wrap" tabindex="0"><table>
+    <thead><tr>"#,
+            );
             for k in &x.kopf {
                 let _ = write!(out, "<th>{}</th>", mdi(Some(k)));
             }
@@ -310,18 +336,32 @@ pub fn block(kontext: &mut Kontext, b: &Block, anker: bool) -> String {
         }
         Block::Bild(x) => {
             let src = kontext.bild(x);
-            let _ = write!(out, r#"<figure class="bild">
-    "#);
+            let _ = write!(
+                out,
+                r#"<figure class="bild">
+    "#
+            );
             if src.is_empty() {
-                let _ = write!(out, r#"<div class="bild-fehlt">Bild fehlt: {}</div>"#, esc(&x.alt));
+                let _ = write!(
+                    out,
+                    r#"<div class="bild-fehlt">Bild fehlt: {}</div>"#,
+                    esc(&x.alt)
+                );
             } else {
-                let _ = write!(out, r#"<img src="{src}" alt="{}" loading="lazy">"#, esc_attr(&x.alt));
+                let _ = write!(
+                    out,
+                    r#"<img src="{src}" alt="{}" loading="lazy">"#,
+                    esc_attr(&x.alt)
+                );
             }
             let untertitel = match &x.beschriftung {
                 Some(b) => mdi(Some(b)),
                 None => esc(&x.alt),
             };
-            let foto_art = if regex::Regex::new(r".*-b[0-9]+\.jpg$").unwrap().is_match(&x.foto) {
+            let foto_art = if regex::Regex::new(r".*-b[0-9]+\.jpg$")
+                .unwrap()
+                .is_match(&x.foto)
+            {
                 "Bild aus der Datei"
             } else {
                 "Ausschnitt vom Foto"
@@ -440,7 +480,11 @@ pub fn block(kontext: &mut Kontext, b: &Block, anker: bool) -> String {
                 tex(Some(&x.gleichung))
             );
             if let Some(erklaerung) = &x.erklaerung_md {
-                let _ = write!(out, r#"  <figcaption class="prose">{}</figcaption>"#, md(Some(erklaerung)));
+                let _ = write!(
+                    out,
+                    r#"  <figcaption class="prose">{}</figcaption>"#,
+                    md(Some(erklaerung))
+                );
                 out.push('\n');
             }
             out.push_str("</figure>");
@@ -485,7 +529,11 @@ pub fn block(kontext: &mut Kontext, b: &Block, anker: bool) -> String {
             }
             out.push_str("  </dl>\n");
             if let Some(erklaerung) = &x.erklaerung_md {
-                let _ = write!(out, r#"  <figcaption class="prose">{}</figcaption>"#, md(Some(erklaerung)));
+                let _ = write!(
+                    out,
+                    r#"  <figcaption class="prose">{}</figcaption>"#,
+                    md(Some(erklaerung))
+                );
                 out.push('\n');
             }
             out.push_str("</figure>");
@@ -508,7 +556,11 @@ pub fn block(kontext: &mut Kontext, b: &Block, anker: bool) -> String {
                 esc_attr(&x.start)
             );
             if let Some(erklaerung) = &x.erklaerung_md {
-                let _ = write!(out, r#"  <div class="prose">{}</div>"#, md(Some(erklaerung)));
+                let _ = write!(
+                    out,
+                    r#"  <div class="prose">{}</div>"#,
+                    md(Some(erklaerung))
+                );
             }
             out.push_str("\n</div>");
         }
@@ -518,14 +570,21 @@ pub fn block(kontext: &mut Kontext, b: &Block, anker: bool) -> String {
                 r#"<div class="box box-regel lt" data-lueckentext>
   <div class="box-k"><span>Übung</span>{} {}</div>"#,
                 if x.titel.as_deref().map(str::to_lowercase).as_deref() != Some("übung") {
-                    x.titel.as_deref().map(|t| format!(r#"<span class="formel-t">{}</span>"#, mdi(Some(t)))).unwrap_or_default()
+                    x.titel
+                        .as_deref()
+                        .map(|t| format!(r#"<span class="formel-t">{}</span>"#, mdi(Some(t))))
+                        .unwrap_or_default()
                 } else {
                     String::new()
                 },
                 badges(x.quelle, x.pruefung.as_ref(), false),
             );
             if let Some(anweisung) = &x.anweisung_md {
-                let _ = write!(out, r#"  <div class="prose lt-anw">{}</div>"#, md(Some(anweisung)));
+                let _ = write!(
+                    out,
+                    r#"  <div class="prose lt-anw">{}</div>"#,
+                    md(Some(anweisung))
+                );
             }
             let _ = write!(
                 out,
@@ -565,7 +624,9 @@ pub fn block(kontext: &mut Kontext, b: &Block, anker: bool) -> String {
                 out.push_str("</ul></div>\n");
             }
             if !x.formulierungen.is_empty() {
-                out.push_str(r#"  <div class="ts-teil"><h4>Formulierungen</h4><ul class="phrasen">"#);
+                out.push_str(
+                    r#"  <div class="ts-teil"><h4>Formulierungen</h4><ul class="phrasen">"#,
+                );
                 for f in &x.formulierungen {
                     let _ = write!(out, "<li>{}</li>", mdi(Some(f)));
                 }
@@ -595,7 +656,11 @@ pub fn block(kontext: &mut Kontext, b: &Block, anker: bool) -> String {
             for zusatz in [&x.jahr, &x.epoche, &x.gattung].into_iter().flatten() {
                 let _ = write!(out, " · {}", esc(zusatz));
             }
-            let _ = write!(out, "</p>\n  <div class=\"prose\">{}</div>\n", md(Some(&x.inhalt_md)));
+            let _ = write!(
+                out,
+                "</p>\n  <div class=\"prose\">{}</div>\n",
+                md(Some(&x.inhalt_md))
+            );
             if !x.motive.is_empty() {
                 out.push_str(r#"  <div class="motive">"#);
                 for m in &x.motive {
@@ -665,7 +730,11 @@ pub fn block(kontext: &mut Kontext, b: &Block, anker: bool) -> String {
                 );
             }
             if let Some(erklaerung) = &x.erklaerung_md {
-                let _ = write!(out, r#"  <figcaption class="prose">{}</figcaption>"#, md(Some(erklaerung)));
+                let _ = write!(
+                    out,
+                    r#"  <figcaption class="prose">{}</figcaption>"#,
+                    md(Some(erklaerung))
+                );
             }
             out.push_str("\n</figure>");
         }
@@ -680,7 +749,11 @@ fn sql_html(kontext: &Kontext, x: &SqlBlock, anker: bool) -> String {
         out,
         r#"<div class="box box-regel sqlb" data-sql>
   <div class="box-k"><span>{}</span>"#,
-        if x.aufgabe_md.is_some() { "SQL-Übung" } else { "SQL" }
+        if x.aufgabe_md.is_some() {
+            "SQL-Übung"
+        } else {
+            "SQL"
+        }
     );
     if let Some(titel) = &x.titel {
         let _ = write!(out, r#"<span class="formel-t">{}</span>"#, mdi(Some(titel)));
@@ -714,16 +787,20 @@ fn sql_html(kontext: &Kontext, x: &SqlBlock, anker: bool) -> String {
     if x.aufgabe_md.is_none() {
         out.push_str(&esc(&x.abfrage));
     }
-    out.push_str(r#"</textarea>
+    out.push_str(
+        r#"</textarea>
   <div class="sql-ctl">
-    <button type="button" class="btn primary" data-sql-run>Ausführen</button>"#);
+    <button type="button" class="btn primary" data-sql-run>Ausführen</button>"#,
+    );
     if x.aufgabe_md.is_some() {
         out.push_str(r#"<button type="button" class="btn ghost" data-sql-loesung>Musterlösung zeigen</button>"#);
     }
-    out.push_str(r#"<button type="button" class="btn ghost" data-sql-reset>Zurücksetzen</button>
+    out.push_str(
+        r#"<button type="button" class="btn ghost" data-sql-reset>Zurücksetzen</button>
     <span class="sql-status" aria-live="polite"></span>
   </div>
-  <div class="sql-out" data-sql-out>"#);
+  <div class="sql-out" data-sql-out>"#,
+    );
     if x.aufgabe_md.is_none() {
         out.push_str(&sql_tabelle(x.ergebnis.as_ref()));
     }
@@ -742,7 +819,11 @@ fn sql_html(kontext: &Kontext, x: &SqlBlock, anker: bool) -> String {
     }
     let _ = kontext;
     if let Some(erklaerung) = &x.erklaerung_md {
-        let _ = write!(out, r#"  <div class="prose">{}</div>"#, md(Some(erklaerung)));
+        let _ = write!(
+            out,
+            r#"  <div class="prose">{}</div>"#,
+            md(Some(erklaerung))
+        );
     }
     out.push_str("\n</div>");
     out
@@ -774,8 +855,10 @@ fn klima_html(b: &KlimadiagrammBlock) -> String {
     for m in super::klima::MONATE_LANG {
         let _ = write!(out, "<th>{m}</th>");
     }
-    out.push_str(r#"</tr></thead>
-      <tbody><tr><th class="k-temp">°C</th>"#);
+    out.push_str(
+        r#"</tr></thead>
+      <tbody><tr><th class="k-temp">°C</th>"#,
+    );
     for v in &b.temperatur {
         let _ = write!(out, "<td>{}</td>", zahl(*v));
     }
@@ -785,7 +868,11 @@ fn klima_html(b: &KlimadiagrammBlock) -> String {
     }
     out.push_str("</tr></tbody></table></div></details>\n  ");
     if let Some(erklaerung) = &b.erklaerung_md {
-        let _ = write!(out, r#"<figcaption class="prose">{}</figcaption>"#, md(Some(erklaerung)));
+        let _ = write!(
+            out,
+            r#"<figcaption class="prose">{}</figcaption>"#,
+            md(Some(erklaerung))
+        );
     }
     out.push_str("\n</figure>");
     out

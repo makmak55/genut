@@ -12,15 +12,11 @@ use crate::projekt::Projekt;
 use crate::projektliste;
 use crate::pruefer;
 use crate::render;
-use crate::schema::{
-    AufgabeArt, Dokument, Einstellungen, Fach, FotoArt, FotoStatus, Modell, PruefungStatus,
-};
+use crate::schema::{Dokument, Einstellungen, Fach, FotoArt, FotoStatus, Modell};
 use crate::text::falten;
 use axum::{
     body::Bytes,
-    extract::{
-        multipart::Multipart, Path as AxumPath, Query, State,
-    },
+    extract::{multipart::Multipart, Path as AxumPath, Query, State},
     http::{header, HeaderMap},
     response::{
         sse::{Event, KeepAlive, Sse},
@@ -33,7 +29,7 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc, Mutex,
@@ -85,7 +81,10 @@ impl Job {
     }
 
     pub fn emit(&self, wert: Value) {
-        self.events.lock().unwrap_or_else(|e| e.into_inner()).push(wert);
+        self.events
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(wert);
         self.notify.notify_one();
     }
 
@@ -139,7 +138,9 @@ impl Jobs {
                 .values()
                 .any(|j| j.slug == slug && !j.fertig.load(Ordering::Acquire))
             {
-                return Err(AppError::conflict("Für dieses Projekt läuft bereits ein Auftrag"));
+                return Err(AppError::conflict(
+                    "Für dieses Projekt läuft bereits ein Auftrag",
+                ));
             }
             jobs.insert(job.id.clone(), job.clone());
         }
@@ -162,7 +163,9 @@ impl Jobs {
                     }
                 }
                 Err(join) => {
-                    job_lauf.emit(json!({"typ": "fehler", "text": format!("Auftrag abgestürzt: {join}")}));
+                    job_lauf.emit(
+                        json!({"typ": "fehler", "text": format!("Auftrag abgestürzt: {join}")}),
+                    );
                 }
             }
             job_lauf.fertig.store(true, Ordering::Release);
@@ -197,23 +200,31 @@ pub fn router(zustand: Zustand) -> Router {
         .route("/api/projektliste", get(projektliste_abfrage))
         .route(
             "/api/projekte/{slug}",
-            get(projekt_lesen).patch(projekt_aendern).delete(projekt_loeschen),
+            get(projekt_lesen)
+                .patch(projekt_aendern)
+                .delete(projekt_loeschen),
         )
         .route("/api/projekte/{slug}/themen", get(projekt_themen))
         .route("/api/projekte/{slug}/neu_bauen", post(neu_bauen))
         // Formelsammlung
         .route("/api/projekte/{slug}/formeln", get(formeln_liste))
-        .route("/api/projekte/{slug}/formelauswahl", put(formelauswahl_speichern))
-        .route("/api/projekte/{slug}/formelsammlung", post(formelsammlung_erstellen))
+        .route(
+            "/api/projekte/{slug}/formelauswahl",
+            put(formelauswahl_speichern),
+        )
+        .route(
+            "/api/projekte/{slug}/formelsammlung",
+            post(formelsammlung_erstellen),
+        )
         .route(
             "/api/projekte/{slug}/formelsammlung.pdf",
             get(formelsammlung_pdf),
         )
+        .route("/api/projekte/{slug}/diagramme/offen", get(diagramme_offen))
         .route(
-            "/api/projekte/{slug}/diagramme/offen",
-            get(diagramme_offen),
+            "/api/projekte/{slug}/diagramme/{h}",
+            put(diagramm_speichern),
         )
-        .route("/api/projekte/{slug}/diagramme/{h}", put(diagramm_speichern))
         // Gruppen
         .route("/api/gruppen", get(gruppen_liste).post(gruppe_neu))
         .route(
@@ -221,7 +232,10 @@ pub fn router(zustand: Zustand) -> Router {
             patch(gruppe_aendern).delete(gruppe_loeschen),
         )
         // Fotos
-        .route("/api/projekte/{slug}/fotos", post(fotos_hoch).patch(fotos_sortieren))
+        .route(
+            "/api/projekte/{slug}/fotos",
+            post(fotos_hoch).patch(fotos_sortieren),
+        )
         .route(
             "/api/projekte/{slug}/fotos/{datei}",
             get(foto).delete(foto_loeschen),
@@ -411,7 +425,10 @@ async fn mathjax_js() -> Result<Response> {
 
 // ---------------------------------------------------------------- Themen / Diagramme
 
-async fn projekt_themen(State(_z): State<Zustand>, AxumPath(slug): AxumPath<String>) -> Result<Json<Value>> {
+async fn projekt_themen(
+    State(_z): State<Zustand>,
+    AxumPath(slug): AxumPath<String>,
+) -> Result<Json<Value>> {
     let p = projekt(&slug)?;
     if !p.hat_inhalt() {
         return Ok(Json(json!([])));
@@ -438,14 +455,18 @@ fn diagramme(doc: &Dokument) -> Map<String, Value> {
     out
 }
 
-async fn diagramme_offen(State(_z): State<Zustand>, AxumPath(slug): AxumPath<String>) -> Result<Json<Value>> {
+async fn diagramme_offen(
+    State(_z): State<Zustand>,
+    AxumPath(slug): AxumPath<String>,
+) -> Result<Json<Value>> {
     let p = projekt(&slug)?;
     let ordner = p.ordner().join("diagramme");
     let doc = p.inhalt()?;
     let offen: Vec<Value> = diagramme(&doc)
         .into_iter()
         .filter(|(h, _)| {
-            !ordner.join(format!("{h}-hell.svg")).exists() && !ordner.join(format!("{h}.fehler")).exists()
+            !ordner.join(format!("{h}-hell.svg")).exists()
+                && !ordner.join(format!("{h}.fehler")).exists()
         })
         .map(|(h, q)| json!({"hash": h, "quelle": q}))
         .collect();
@@ -482,7 +503,9 @@ async fn diagramm_speichern(
     let p = projekt(&slug)?;
     let doc = p.inhalt()?;
     if !diagramme(&doc).contains_key(&h) {
-        return Err(AppError::not_found("Diagramm gibt es in diesem Projekt nicht"));
+        return Err(AppError::not_found(
+            "Diagramm gibt es in diesem Projekt nicht",
+        ));
     }
     let ordner = p.ordner().join("diagramme");
     std::fs::create_dir_all(&ordner)?;
@@ -504,7 +527,10 @@ async fn diagramm_speichern(
     Ok(Json(json!({"ok": true})))
 }
 
-async fn neu_bauen(State(_z): State<Zustand>, AxumPath(slug): AxumPath<String>) -> Result<Json<Value>> {
+async fn neu_bauen(
+    State(_z): State<Zustand>,
+    AxumPath(slug): AxumPath<String>,
+) -> Result<Json<Value>> {
     let p = projekt(&slug)?;
     if !p.inhalt_pfad().exists() {
         return Err(AppError::bad_request("Noch kein Inhalt"));
@@ -524,9 +550,9 @@ fn formel_fehler(fehler: crate::formelsammlung::FormelFehler) -> AppError {
         FormelFehler::KeineFormelGewaehlt => {
             AppError::bad_request("Keine Formel gewählt. Wähle mindestens eine Formel aus.")
         }
-        FormelFehler::ErstellungLaeuft => AppError::conflict(
-            "Die Formelsammlung wird für dieses Projekt gerade erstellt.",
-        ),
+        FormelFehler::ErstellungLaeuft => {
+            AppError::conflict("Die Formelsammlung wird für dieses Projekt gerade erstellt.")
+        }
         FormelFehler::PdfFehler(text) => {
             AppError::internal(format!("PDF konnte nicht erstellt werden: {text}"))
         }
@@ -656,7 +682,10 @@ fn gruppe_antwort(g: &gruppen::Gruppe) -> Value {
 async fn gruppen_liste(State(_z): State<Zustand>) -> Result<Json<Value>> {
     let mut liste = gruppen::laden();
     liste.sort_by_key(|g| (falten(&g.name), g.id.clone()));
-    Ok(Json(json!(liste.iter().map(gruppe_antwort).collect::<Vec<_>>())))
+    Ok(Json(json!(liste
+        .iter()
+        .map(gruppe_antwort)
+        .collect::<Vec<_>>())))
 }
 
 #[derive(Debug, Deserialize)]
@@ -729,7 +758,11 @@ async fn projekt_lesen(
 }
 
 async fn projekt_neu(State(z): State<Zustand>, Json(daten): Json<Value>) -> Result<Json<Value>> {
-    let name = daten.get("name").and_then(Value::as_str).unwrap_or("").trim();
+    let name = daten
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
     if name.is_empty() {
         return Err(AppError::bad_request("Name fehlt"));
     }
@@ -858,10 +891,18 @@ async fn fotos_sortieren(
     let reihenfolge: Vec<String> = daten
         .get("reihenfolge")
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|v| v.as_str()).map(str::to_string).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str())
+                .map(str::to_string)
+                .collect()
+        })
         .ok_or_else(|| AppError::bad_request("reihenfolge fehlt"))?;
-    let nach_name: HashMap<String, crate::schema::FotoEintrag> =
-        m.fotos.iter().map(|f| (f.datei.clone(), f.clone())).collect();
+    let nach_name: HashMap<String, crate::schema::FotoEintrag> = m
+        .fotos
+        .iter()
+        .map(|f| (f.datei.clone(), f.clone()))
+        .collect();
     let mut sortiert_ist = reihenfolge.clone();
     sortiert_ist.sort();
     let mut sortiert_soll: Vec<String> = nach_name.keys().cloned().collect();
@@ -871,10 +912,7 @@ async fn fotos_sortieren(
             "Reihenfolge muss alle Fotos genau einmal enthalten",
         ));
     }
-    m.fotos = reihenfolge
-        .iter()
-        .map(|d| nach_name[d].clone())
-        .collect();
+    m.fotos = reihenfolge.iter().map(|d| nach_name[d].clone()).collect();
     p.meta_speichern(&m)?;
     Ok(Json(uebersicht(&p, &_z.jobs)?))
 }
@@ -1064,11 +1102,16 @@ async fn job_starten(
         .and_then(Value::as_str)
         .ok_or_else(|| AppError::bad_request("art fehlt"))?
         .to_string();
-    let dateien: Option<Vec<String>> = auftrag
-        .get("dateien")
-        .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|v| v.as_str()).map(str::to_string).collect());
-    let id = auftrag.get("id").and_then(Value::as_str).map(str::to_string);
+    let dateien: Option<Vec<String>> = auftrag.get("dateien").and_then(|v| v.as_array()).map(|a| {
+        a.iter()
+            .filter_map(|v| v.as_str())
+            .map(str::to_string)
+            .collect()
+    });
+    let id = auftrag
+        .get("id")
+        .and_then(Value::as_str)
+        .map(str::to_string);
     let hinweis = auftrag
         .get("hinweis")
         .and_then(Value::as_str)
@@ -1080,8 +1123,18 @@ async fn job_starten(
     if art == "ergaenzen" && hinweis.trim().is_empty() {
         return Err(AppError::bad_request("Bitte beschreiben, was fehlt"));
     }
-    if !["transkribieren", "generieren", "block_neu", "pruefen_bauen", "ergaenzen"].contains(&art.as_str()) {
-        return Err(AppError::bad_request(format!("unbekannte Auftragsart {art}")));
+    if ![
+        "transkribieren",
+        "generieren",
+        "block_neu",
+        "pruefen_bauen",
+        "ergaenzen",
+    ]
+    .contains(&art.as_str())
+    {
+        return Err(AppError::bad_request(format!(
+            "unbekannte Auftragsart {art}"
+        )));
     }
     let slug2 = slug.clone();
     let art2 = art.clone();
@@ -1093,7 +1146,9 @@ async fn job_starten(
             .mit_log(Arc::new(move |e| log_job.emit(e)))
             .mit_abbruch(Arc::new(move || abbruch_job.ist_abgebrochen()));
         match art2.as_str() {
-            "transkribieren" => Ok(json!({"dateien": pl.transkribieren(false, dateien.as_deref())?})),
+            "transkribieren" => {
+                Ok(json!({"dateien": pl.transkribieren(false, dateien.as_deref())?}))
+            }
             "generieren" => pl.generieren(),
             "block_neu" => pl.element_neu(id.as_deref().unwrap_or(""), &hinweis),
             "pruefen_bauen" => pl.pruefen_bauen(None),
@@ -1111,7 +1166,9 @@ async fn job_abbrechen(
 ) -> Result<Json<Value>> {
     schreibschutz(&headers, z.port)?;
     if !z.jobs.abbrechen(&job_id) {
-        return Err(AppError::not_found("Auftrag nicht gefunden oder schon beendet"));
+        return Err(AppError::not_found(
+            "Auftrag nicht gefunden oder schon beendet",
+        ));
     }
     Ok(Json(json!({"ok": true, "abgebrochen": true})))
 }
@@ -1146,7 +1203,11 @@ async fn job_events(
             }
             for e in neu {
                 i += 1;
-                if tx.send(Ok(Event::default().data(e.to_string()))).await.is_err() {
+                if tx
+                    .send(Ok(Event::default().data(e.to_string())))
+                    .await
+                    .is_err()
+                {
                     return;
                 }
             }
@@ -1184,13 +1245,11 @@ async fn inhalt_speichern(
     let roh: Value = serde_json::from_slice(&body).map_err(|e| {
         AppError::bad_request_json(json!({"fehler": [format!("Kein gültiges JSON: {e}")]}))
     })?;
-    let mut neu: Dokument = serde_json::from_value(roh).map_err(|e| {
-        AppError::bad_request_json(json!({"fehler": [e.to_string()]}))
-    })?;
+    let mut neu: Dokument = serde_json::from_value(roh)
+        .map_err(|e| AppError::bad_request_json(json!({"fehler": [e.to_string()]})))?;
     let ergebnis = tokio::task::spawn_blocking(move || -> Result<Value> {
-        let alt: HashMap<String, crate::pruefer::ElementKopie> = pruefer::elemente(&p.inhalt()?)
-            .into_iter()
-            .collect();
+        let alt: HashMap<String, crate::pruefer::ElementKopie> =
+            pruefer::elemente(&p.inhalt()?).into_iter().collect();
         patch::ids_vergeben(&mut neu);
         let mut geaendert: HashSet<String> = HashSet::new();
         for (id, el) in pruefer::elemente(&neu) {
@@ -1229,7 +1288,8 @@ async fn element(
 ) -> Result<Json<Value>> {
     let p = projekt(&slug)?;
     let doc = p.inhalt()?;
-    let (art, wert) = patch::element_json(&doc, &id).ok_or_else(|| AppError::not_found("Element nicht gefunden"))?;
+    let (art, wert) = patch::element_json(&doc, &id)
+        .ok_or_else(|| AppError::not_found("Element nicht gefunden"))?;
     Ok(Json(json!({"art": art.as_str(), "element": wert})))
 }
 
@@ -1261,14 +1321,11 @@ async fn seite(State(_z): State<Zustand>, AxumPath(slug): AxumPath<String>) -> R
             .into_response());
     }
     let bytes = std::fs::read(p.ausgabe())?;
-    let mut antwort = (
-        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-        bytes,
-    )
-        .into_response();
-    antwort
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, header::HeaderValue::from_static("no-store"));
+    let mut antwort = ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], bytes).into_response();
+    antwort.headers_mut().insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("no-store"),
+    );
     Ok(antwort)
 }
 
@@ -1295,7 +1352,10 @@ fn pages_aktiv() -> Result<()> {
     Ok(())
 }
 
-async fn pages_info(State(_z): State<Zustand>, AxumPath(slug): AxumPath<String>) -> Result<Json<Value>> {
+async fn pages_info(
+    State(_z): State<Zustand>,
+    AxumPath(slug): AxumPath<String>,
+) -> Result<Json<Value>> {
     pages_aktiv()?;
     let p = projekt(&slug)?;
     let status = serde_json::to_value(p.meta()?.pages)?;
@@ -1307,7 +1367,9 @@ async fn pages_info(State(_z): State<Zustand>, AxumPath(slug): AxumPath<String>)
             }
             Ok(Json(vorschau))
         }
-        Err(e) => Ok(Json(json!({"ok": false, "fehler": e.to_string(), "status": status}))),
+        Err(e) => Ok(Json(
+            json!({"ok": false, "fehler": e.to_string(), "status": status}),
+        )),
     }
 }
 
@@ -1327,7 +1389,8 @@ async fn pages_veroeffentlichen(
             "Veröffentlichen muss ausdrücklich bestätigt werden",
         ));
     }
-    let url = export::veroeffentlichen(&p, None, None).map_err(|e| AppError::bad_request(e.to_string()))?;
+    let url = export::veroeffentlichen(&p, None, None)
+        .map_err(|e| AppError::bad_request(e.to_string()))?;
     Ok(Json(json!({"url": url})))
 }
 
@@ -1339,7 +1402,9 @@ async fn faecher_liste(State(_z): State<Zustand>) -> Json<Value> {
 
 async fn einstellungen(State(_z): State<Zustand>) -> Result<Json<Value>> {
     let cfg = laden();
-    Ok(Json(json!({"config": cfg, "pfad": config::config_pfad().to_string_lossy()})))
+    Ok(Json(
+        json!({"config": cfg, "pfad": config::config_pfad().to_string_lossy()}),
+    ))
 }
 
 fn aktive_module(cfg: &toml::Table) -> Vec<&'static str> {
@@ -1375,7 +1440,12 @@ fn ki_status() -> Value {
     let mut auswahl: Vec<String> = modell
         .and_then(|m| m.get("auswahl"))
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|v| v.as_str()).map(str::to_string).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str())
+                .map(str::to_string)
+                .collect()
+        })
         .unwrap_or_default();
     if auswahl.is_empty() {
         auswahl.push(standard.to_string());
@@ -1385,7 +1455,10 @@ fn ki_status() -> Value {
         .and_then(|p| p.get("aktiv"))
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    let funktionen = cfg.get("funktionen").cloned().unwrap_or(toml::Value::Table(toml::Table::new()));
+    let funktionen = cfg
+        .get("funktionen")
+        .cloned()
+        .unwrap_or(toml::Value::Table(toml::Table::new()));
     json!({
         "standard": standard,
         "auswahl": auswahl,
@@ -1407,17 +1480,16 @@ async fn ki_setzen(State(_z): State<Zustand>, Json(daten): Json<Value>) -> Resul
         .ok_or_else(|| AppError::bad_request("standard fehlt"))?;
     let namen = ["claude_code", "gemini", "ollama"];
     if !namen.contains(&standard) {
-        return Err(AppError::bad_request(format!("unbekanntes Modell {standard:?}")));
+        return Err(AppError::bad_request(format!(
+            "unbekanntes Modell {standard:?}"
+        )));
     }
     wert_setzen("modell", "standard", ConfigWert::Text(standard.to_string()))
         .map_err(|e| AppError::internal(e.to_string()))?;
     Ok(Json(ki_status()))
 }
 
-async fn modell_test(
-    State(_z): State<Zustand>,
-    AxumPath(name): AxumPath<String>,
-) -> Json<Value> {
+async fn modell_test(State(_z): State<Zustand>, AxumPath(name): AxumPath<String>) -> Json<Value> {
     let ergebnis = tokio::task::spawn_blocking(move || -> std::result::Result<Value, String> {
         let modell = modelle::waehlen(&name).map_err(|e| e.to_string())?;
         let antwort = modell
@@ -1432,13 +1504,6 @@ async fn modell_test(
         Err(join) => Json(json!({"ok": false, "fehler": join.to_string()})),
     }
 }
-
-// Kleine Hilfen, damit die Importe der Vollständigkeit halber verwendet werden.
-#[allow(dead_code)]
-fn _unbenutzt(_: &Dokument, _: &PruefungStatus, _: &FotoArt, _: &PathBuf, _: &str) {}
-
-#[allow(dead_code)]
-fn _typen(_: &AufgabeArt, _: &Modell) {}
 
 #[cfg(test)]
 mod tests {
@@ -1462,7 +1527,10 @@ mod tests {
         h.insert(header::HOST, "localhost:9999".parse().unwrap());
         assert!(schreibschutz(&h, 8765).is_err(), "falscher Port");
         h.insert(header::HOST, "localhost:8765".parse().unwrap());
-        assert!(schreibschutz(&h, 8765).is_err(), "Origin passt nicht zum Host");
+        assert!(
+            schreibschutz(&h, 8765).is_err(),
+            "Origin passt nicht zum Host"
+        );
         h.insert(header::ORIGIN, "http://localhost:8765".parse().unwrap());
         assert!(schreibschutz(&h, 8765).is_ok());
     }
@@ -1472,7 +1540,8 @@ mod tests {
         assert!(svg_bereinigen("<svg></svg>").is_ok());
         assert!(svg_bereinigen("<div></div>").is_err());
         assert!(svg_bereinigen("<svg></div>").is_err());
-        let bose = r#"<svg onload="alert(1)"><script>alert(2)</script><a href="javascript:x">x</a></svg>"#;
+        let bose =
+            r#"<svg onload="alert(1)"><script>alert(2)</script><a href="javascript:x">x</a></svg>"#;
         let sauber = svg_bereinigen(bose).unwrap();
         assert!(!sauber.contains("onload"));
         assert!(!sauber.contains("<script"));
@@ -1483,7 +1552,10 @@ mod tests {
     #[test]
     fn inhaltstypen() {
         assert_eq!(inhaltstyp(Path::new("a.html")), "text/html; charset=utf-8");
-        assert_eq!(inhaltstyp(Path::new("a.JS")), "text/javascript; charset=utf-8");
+        assert_eq!(
+            inhaltstyp(Path::new("a.JS")),
+            "text/javascript; charset=utf-8"
+        );
         assert_eq!(inhaltstyp(Path::new("a.jpg")), "image/jpeg");
         assert_eq!(inhaltstyp(Path::new("ohne")), "application/octet-stream");
     }
@@ -1544,4 +1616,3 @@ mod tests {
         assert_eq!(antwort.status(), axum::http::StatusCode::NOT_FOUND);
     }
 }
-

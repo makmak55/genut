@@ -1,20 +1,19 @@
 //! Pipeline: Fotos → Transkript → Patch → Prüfen/Korrigieren → Rendern.
 
 use crate::config::wurzel;
-use crate::einlesen::{abschnitte_filtern, einlesen, ist_dokument, EinleseFehler, Eingelesen};
+use crate::einlesen::{abschnitte_filtern, einlesen, ist_dokument, Eingelesen, EinleseFehler};
 use crate::faecher;
 use crate::ki_schema::{ki_schema, KiTyp};
 use crate::modelle::{waehlen, Modell, ModellFehler};
-use crate::patch::{
-    patch_anwenden, patch_fehler, position, Ersetzung, Position,
-};
+use crate::patch::{patch_anwenden, patch_fehler, position, Ersetzung, Position};
 use crate::projekt::{Projekt, ProjektFehler};
 use crate::pruefer::pruefe;
-use crate::schema::{
-    Aufgabe, Dokument, Einstellungen, FotoArt, FotoEintrag, FotoStatus, Frage, Karte, KartenEinstellung,
-    Korrektur, NeuAufgabe, NeuBlock, NeuFrage, NeuKarte, Patch, Pruefung, PruefungStatus,
-};
 use crate::render::seite::rendern;
+use crate::schema::{
+    Aufgabe, Dokument, Einstellungen, FotoArt, FotoEintrag, FotoStatus, Frage, Karte,
+    KartenEinstellung, Korrektur, NeuAufgabe, NeuBlock, NeuFrage, NeuKarte, Patch, Pruefung,
+    PruefungStatus,
+};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -86,7 +85,11 @@ fn eingebautes_beispiel(profil: &str) -> Option<&'static str> {
     })
 }
 
-fn datei_oder_eingebaut(pfad: PathBuf, eingebaut: Option<&'static str>, was: &str) -> Ergebnis<String> {
+fn datei_oder_eingebaut(
+    pfad: PathBuf,
+    eingebaut: Option<&'static str>,
+    was: &str,
+) -> Ergebnis<String> {
     match std::fs::read_to_string(&pfad) {
         Ok(text) => Ok(text),
         Err(_) => eingebaut
@@ -126,7 +129,8 @@ pub fn fach_werte(fach: &str) -> Ergebnis<Vec<(&'static str, String)>> {
 pub fn auf_weiss(im: image::DynamicImage) -> image::DynamicImage {
     if im.color().has_alpha() {
         let rgba = im.to_rgba8();
-        let mut weiss = image::RgbImage::from_pixel(rgba.width(), rgba.height(), image::Rgb([255, 255, 255]));
+        let mut weiss =
+            image::RgbImage::from_pixel(rgba.width(), rgba.height(), image::Rgb([255, 255, 255]));
         for (x, y, p) in rgba.enumerate_pixels() {
             let a = f64::from(p[3]) / 255.0;
             let misch = |v: u8| (f64::from(v) * a + 255.0 * (1.0 - a)).round() as u8;
@@ -164,8 +168,11 @@ fn bild_oeffnen(pfad: &Path) -> Result<image::DynamicImage, String> {
         }
     }
     use image::ImageDecoder as _;
-    let leser = image::ImageReader::open(&quelle).map_err(|e| format!("Bild nicht lesbar ({e})"))?;
-    let mut decoder = leser.into_decoder().map_err(|e| format!("Bild nicht lesbar ({e})"))?;
+    let leser =
+        image::ImageReader::open(&quelle).map_err(|e| format!("Bild nicht lesbar ({e})"))?;
+    let mut decoder = leser
+        .into_decoder()
+        .map_err(|e| format!("Bild nicht lesbar ({e})"))?;
     let orientation = decoder
         .orientation()
         .unwrap_or(image::metadata::Orientation::NoTransforms);
@@ -217,7 +224,10 @@ fn naechste_nr(p: &Projekt, meta: &crate::schema::ProjektMeta) -> u32 {
     }
     if let Ok(eintraege) = std::fs::read_dir(p.fotos().join("original")) {
         for e in eintraege.flatten() {
-            if let Some(stamm) = Path::new(&e.file_name()).file_stem().and_then(|s| s.to_str()) {
+            if let Some(stamm) = Path::new(&e.file_name())
+                .file_stem()
+                .and_then(|s| s.to_str())
+            {
                 if let Ok(n) = stamm.parse() {
                     nummern.push(n);
                 }
@@ -228,7 +238,11 @@ fn naechste_nr(p: &Projekt, meta: &crate::schema::ProjektMeta) -> u32 {
 }
 
 /// Bilder eines Dokuments als `<nr>-bNN.jpg` speichern und Platzhalter durch SKIZZE-Zeilen ersetzen.
-pub fn dokument_transkript(nr: u32, eingelesen: &Eingelesen, fotos: &Path) -> Result<String, String> {
+pub fn dokument_transkript(
+    nr: u32,
+    eingelesen: &Eingelesen,
+    fotos: &Path,
+) -> Result<String, String> {
     let mut md = eingelesen.md.clone();
     for (i, b) in eingelesen.bilder.iter().enumerate() {
         let i = i + 1;
@@ -242,9 +256,7 @@ pub fn dokument_transkript(nr: u32, eingelesen: &Eingelesen, fotos: &Path) -> Re
         .replace('"', "'");
         md = md.replace(
             &format!("[[BILD {i}]]"),
-            &format!(
-                "[[SKIZZE art=bild foto={datei} bbox=0,0,1,1 beschreibung=\"{beschr}\"]]"
-            ),
+            &format!("[[SKIZZE art=bild foto={datei} bbox=0,0,1,1 beschreibung=\"{beschr}\"]]"),
         );
     }
     Ok(md)
@@ -265,7 +277,8 @@ pub fn fotos_hinzufuegen(
             .map(|e| format!(".{}", e.to_string_lossy().to_lowercase()))
             .unwrap_or_default();
         if ist_dokument(name) {
-            let e = einlesen(name, daten).map_err(|EinleseFehler(text)| format!("{name}: {text}"))?;
+            let e =
+                einlesen(name, daten).map_err(|EinleseFehler(text)| format!("{name}: {text}"))?;
             if !e.md.trim().is_empty() {
                 nr += 1;
                 let original = p.fotos().join("original");
@@ -376,9 +389,8 @@ pub fn box_2d_umrechnen(md: &str) -> String {
             }
             box_re()
                 .replace_all(zeile, |m: &regex::Captures| {
-                    let zahl = |i: usize| -> f64 {
-                        m[i].parse::<f64>().unwrap_or(0.0).clamp(0.0, 1.0)
-                    };
+                    let zahl =
+                        |i: usize| -> f64 { m[i].parse::<f64>().unwrap_or(0.0).clamp(0.0, 1.0) };
                     let (y1, x1, y2, x2) = (zahl(1), zahl(2), zahl(3), zahl(4));
                     let (x1, x2) = (x1.min(x2), x1.max(x2));
                     let (y1, y2) = (y1.min(y2), y1.max(y2));
@@ -415,7 +427,9 @@ pub fn mengen_fehlen(
         }
         let mut z: Vec<String> = Vec::new();
         if t.bloecke.is_empty() {
-            z.push("Inhaltsblöcke (Erklärungen, Definitionen, Regeln … aus den Transkripten)".into());
+            z.push(
+                "Inhaltsblöcke (Erklärungen, Definitionen, Regeln … aus den Transkripten)".into(),
+            );
         }
         let probe = doc
             .aufgaben
@@ -423,7 +437,10 @@ pub fn mengen_fehlen(
             .filter(|a| a.thema_id == t.id && a.art == crate::schema::AufgabeArt::Probe)
             .count() as i64;
         if probe < e.probeaufgaben_pro_thema {
-            z.push(format!("{} Probeaufgabe(n)", e.probeaufgaben_pro_thema - probe));
+            z.push(format!(
+                "{} Probeaufgabe(n)",
+                e.probeaufgaben_pro_thema - probe
+            ));
         }
         let karten = doc.karten.iter().filter(|k| k.thema_id == t.id).count() as i64
             + t.bloecke
@@ -476,7 +493,9 @@ pub fn beispiel_text(profil: &str) -> String {
 
 fn code_zaun_weg(text: &str) -> String {
     static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    let re = RE.get_or_init(|| regex::Regex::new(r"(?s)^\s*```(?:markdown|md)?\s*\n(.*?)\n```\s*$").unwrap());
+    let re = RE.get_or_init(|| {
+        regex::Regex::new(r"(?s)^\s*```(?:markdown|md)?\s*\n(.*?)\n```\s*$").unwrap()
+    });
     re.captures(text)
         .map(|m| m[1].to_string())
         .unwrap_or_else(|| text.to_string())
@@ -556,8 +575,10 @@ impl<'a> Pipeline<'a> {
                         format!(" – {kurz}")
                     })
                     .unwrap_or_default();
-            self.ereignis(json!({"typ": "pruefung", "id": i, "status": pr.status.as_str(),
-                                 "meldungen": pr.meldungen, "text": text}));
+            self.ereignis(
+                json!({"typ": "pruefung", "id": i, "status": pr.status.as_str(),
+                                 "meldungen": pr.meldungen, "text": text}),
+            );
         }
     }
 
@@ -596,7 +617,10 @@ impl<'a> Pipeline<'a> {
                 "dauer_s": dauer,
             }),
         )?;
-        self.log(&format!("{schritt}: Antwort nach {dauer} s{}", self.modell_kurz()), json!({}));
+        self.log(
+            &format!("{schritt}: Antwort nach {dauer} s{}", self.modell_kurz()),
+            json!({}),
+        );
         self.pruefe_abbruch()?;
         Ok(antwort)
     }
@@ -723,11 +747,7 @@ impl<'a> Pipeline<'a> {
             let mut werte = fach_werte(meta.fach.as_str())?;
             werte.push(("skizze_format", skizze_format(bbox_format).to_string()));
             let prompt = prompt_laden("transkribieren", &werte)?;
-            let md = self.ki_text(
-                "transkribieren",
-                &prompt,
-                &[self.p.fotos().join(&f.datei)],
-            )?;
+            let md = self.ki_text("transkribieren", &prompt, &[self.p.fotos().join(&f.datei)])?;
             let md = box_2d_umrechnen(&code_zaun_weg(&md));
             self.p.transkript_speichern(&f.datei, &md)?;
             self.foto_status(&f.datei, FotoStatus::Transkribiert)?;
@@ -761,7 +781,11 @@ impl<'a> Pipeline<'a> {
                 if let Ok(Value::Object(map)) = serde_json::to_value(b) {
                     let teile: Vec<String> = ["md", "tex", "begriff", "titel"]
                         .iter()
-                        .filter_map(|k| map.get(*k).and_then(Value::as_str).map(|v| format!("{k}: {v:?}")))
+                        .filter_map(|k| {
+                            map.get(*k)
+                                .and_then(Value::as_str)
+                                .map(|v| format!("{k}: {v:?}"))
+                        })
                         .collect();
                     kurz = teile.join(", ");
                 }
@@ -795,7 +819,10 @@ impl<'a> Pipeline<'a> {
             let md = abschnitte_filtern(&self.p.transkript(&f.datei), &f.ausgeschlossen);
             // Tag nicht vorzeitig schließen
             let md = re.replace_all(&md, "&lt;/transkript&gt;");
-            teile.push(format!("<transkript datei=\"{}\">\n{md}\n</transkript>", f.datei));
+            teile.push(format!(
+                "<transkript datei=\"{}\">\n{md}\n</transkript>",
+                f.datei
+            ));
             if f.art == FotoArt::Foto && md.contains("art=graph") {
                 mit_graph.push(self.p.fotos().join(&f.datei));
             }
@@ -849,7 +876,12 @@ impl<'a> Pipeline<'a> {
         self.anreichern(&quellen, &zusatz, "Ergänzen")
     }
 
-    fn anreichern_prompt(&mut self, doc: &Dokument, transkripte: &str, zusatz: &str) -> Ergebnis<String> {
+    fn anreichern_prompt(
+        &mut self,
+        doc: &Dokument,
+        transkripte: &str,
+        zusatz: &str,
+    ) -> Ergebnis<String> {
         let meta = self.p.meta()?;
         let e = &meta.einstellungen;
         let beispiele = {
@@ -859,7 +891,10 @@ impl<'a> Pipeline<'a> {
         let mut werte = fach_werte(meta.fach.as_str())?;
         werte.push(("transkripte", transkripte.to_string()));
         werte.push(("bestand", self.bestand(doc)));
-        werte.push(("probeaufgaben_pro_thema", e.probeaufgaben_pro_thema.to_string()));
+        werte.push((
+            "probeaufgaben_pro_thema",
+            e.probeaufgaben_pro_thema.to_string(),
+        ));
         werte.push(("quiz_pro_thema", e.quiz_pro_thema.to_string()));
         werte.push(("zusatz", zusatz.to_string()));
         werte.push((
@@ -888,7 +923,12 @@ impl<'a> Pipeline<'a> {
         prompt_laden("anreichern", &werte)
     }
 
-    fn anreichern(&mut self, eintraege: &[FotoEintrag], zusatz: &str, titel: &str) -> Ergebnis<Value> {
+    fn anreichern(
+        &mut self,
+        eintraege: &[FotoEintrag],
+        zusatz: &str,
+        titel: &str,
+    ) -> Ergebnis<Value> {
         self.pruefe_abbruch()?;
         let meta = self.p.meta()?;
         let mut doc = self.p.inhalt()?;
@@ -898,12 +938,21 @@ impl<'a> Pipeline<'a> {
         let prompt = self.anreichern_prompt(&doc, &transkripte, zusatz)?;
         let patch: Patch = {
             let extra = |pt: &Patch| patch_fehler(&doc, pt);
-            self.ki_json("anreichern", &prompt, KiTyp::Patch, &mit_graph, Some(&extra))?
+            self.ki_json(
+                "anreichern",
+                &prompt,
+                KiTyp::Patch,
+                &mit_graph,
+                Some(&extra),
+            )?
         };
         self.pruefe_abbruch()?;
         let vorher: HashSet<String> = doc.themen.iter().map(|t| t.id.clone()).collect();
         let mut neu_ids = patch_anwenden(&mut doc, patch);
-        self.log(&format!("{} neue Elemente eingefügt", neu_ids.len()), json!({}));
+        self.log(
+            &format!("{} neue Elemente eingefügt", neu_ids.len()),
+            json!({}),
+        );
         self.p.inhalt_speichern(&doc)?;
         let neue_themen: HashSet<String> = doc
             .themen
@@ -920,7 +969,8 @@ impl<'a> Pipeline<'a> {
         }
         self.pruefe_abbruch()?;
         self.fortschritt("Prüfen und korrigieren", 2, 3);
-        let mut zusammenfassung = self.pruefen_korrigieren(&mut doc, neu_ids.clone(), e.max_korrekturrunden)?;
+        let mut zusammenfassung =
+            self.pruefen_korrigieren(&mut doc, neu_ids.clone(), e.max_korrekturrunden)?;
         self.pruefe_abbruch()?;
         self.fortschritt("Seite bauen", 3, 3);
         self.bauen(Some(&doc))?;
@@ -956,7 +1006,11 @@ impl<'a> Pipeline<'a> {
                     "{}: {}",
                     themen.get(tid).map(String::as_str).unwrap_or(tid),
                     z.as_array()
-                        .map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
+                        .map(|a| a
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .collect::<Vec<_>>()
+                            .join(", "))
                         .unwrap_or_default()
                 )
             })
@@ -973,7 +1027,12 @@ impl<'a> Pipeline<'a> {
             let titel = themen.get(tid).map(String::as_str).unwrap_or(tid);
             let z_text = z
                 .as_array()
-                .map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                })
                 .unwrap_or_default();
             zeilen.push(format!("- Thema `{tid}` ({titel}): es fehlen {z_text}"));
             let mut vorhanden: Vec<&str> = doc
@@ -994,7 +1053,10 @@ impl<'a> Pipeline<'a> {
                     .map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "))
                     .map(|v| v.chars().take(80).collect())
                     .collect();
-                zeilen.push(format!("  - schon vorhanden (nicht wiederholen): {}", liste.join(" | ")));
+                zeilen.push(format!(
+                    "  - schon vorhanden (nicht wiederholen): {}",
+                    liste.join(" | ")
+                ));
             }
         }
         let zusatz = format!(
@@ -1004,7 +1066,13 @@ impl<'a> Pipeline<'a> {
         let prompt = self.anreichern_prompt(doc, transkripte, &zusatz)?;
         let patch: Result<Patch, PipelineFehler> = {
             let extra = |pt: &Patch| patch_fehler(doc, pt);
-            self.ki_json("nachfordern", &prompt, KiTyp::Patch, mit_graph, Some(&extra))
+            self.ki_json(
+                "nachfordern",
+                &prompt,
+                KiTyp::Patch,
+                mit_graph,
+                Some(&extra),
+            )
         };
         let mut patch = match patch {
             Ok(p) => p,
@@ -1019,9 +1087,16 @@ impl<'a> Pipeline<'a> {
         };
         if !patch.neue_themen.is_empty() {
             // nicht verlangt: neue Themen samt ihren Elementen verwerfen
-            let refs: HashSet<String> = patch.neue_themen.iter().map(|t| t.referenz.clone()).collect();
+            let refs: HashSet<String> = patch
+                .neue_themen
+                .iter()
+                .map(|t| t.referenz.clone())
+                .collect();
             self.log(
-                &format!("Nachfordern: {} ungefragte neue Themen verworfen", refs.len()),
+                &format!(
+                    "Nachfordern: {} ungefragte neue Themen verworfen",
+                    refs.len()
+                ),
                 json!({}),
             );
             patch.neue_themen.clear();
@@ -1031,7 +1106,10 @@ impl<'a> Pipeline<'a> {
         }
         patch.projekt = None;
         let ids = patch_anwenden(doc, patch);
-        self.log(&format!("Nachfordern: {} Elemente ergänzt", ids.len()), json!({}));
+        self.log(
+            &format!("Nachfordern: {} Elemente ergänzt", ids.len()),
+            json!({}),
+        );
         let ziel: HashSet<String> = fehlt.keys().cloned().collect();
         let rest = mengen_fehlen(doc, &ziel, &self.p.meta()?.einstellungen);
         if !rest.is_empty() {
@@ -1046,12 +1124,20 @@ impl<'a> Pipeline<'a> {
                         .unwrap_or_else(|| tid.clone());
                     let z = z
                         .as_array()
-                        .map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(Value::as_str)
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        })
                         .unwrap_or_default();
                     format!("{titel}: {z}")
                 })
                 .collect();
-            self.log(&format!("Es fehlt weiterhin: {}", texte.join("; ")), json!({}));
+            self.log(
+                &format!("Es fehlt weiterhin: {}", texte.join("; ")),
+                json!({}),
+            );
         }
         Ok(ids)
     }
@@ -1092,47 +1178,65 @@ impl<'a> Pipeline<'a> {
             let mut ersetzt: HashSet<String> = HashSet::new();
             for ers in &k.bloecke {
                 if fehlerhaft.contains(&ers.id) {
-                    match crate::patch::ersetzen(doc, &ers.id, Ersetzung::Block(ers.block.clone())) {
+                    match crate::patch::ersetzen(doc, &ers.id, Ersetzung::Block(ers.block.clone()))
+                    {
                         Ok(()) => {
                             ersetzt.insert(ers.id.clone());
                         }
-                        Err(ex) => self.log(&format!("Ersetzung {} verworfen: {ex}", ers.id), json!({})),
+                        Err(ex) => {
+                            self.log(&format!("Ersetzung {} verworfen: {ex}", ers.id), json!({}))
+                        }
                     }
                 }
             }
             for ers in &k.aufgaben {
                 if fehlerhaft.contains(&ers.id) {
-                    match crate::patch::ersetzen(doc, &ers.id, Ersetzung::Aufgabe(Box::new(ers.aufgabe.clone()))) {
+                    match crate::patch::ersetzen(
+                        doc,
+                        &ers.id,
+                        Ersetzung::Aufgabe(Box::new(ers.aufgabe.clone())),
+                    ) {
                         Ok(()) => {
                             ersetzt.insert(ers.id.clone());
                         }
-                        Err(ex) => self.log(&format!("Ersetzung {} verworfen: {ex}", ers.id), json!({})),
+                        Err(ex) => {
+                            self.log(&format!("Ersetzung {} verworfen: {ex}", ers.id), json!({}))
+                        }
                     }
                 }
             }
             for ers in &k.karten {
                 if fehlerhaft.contains(&ers.id) {
-                    match crate::patch::ersetzen(doc, &ers.id, Ersetzung::Karte(ers.karte.clone())) {
+                    match crate::patch::ersetzen(doc, &ers.id, Ersetzung::Karte(ers.karte.clone()))
+                    {
                         Ok(()) => {
                             ersetzt.insert(ers.id.clone());
                         }
-                        Err(ex) => self.log(&format!("Ersetzung {} verworfen: {ex}", ers.id), json!({})),
+                        Err(ex) => {
+                            self.log(&format!("Ersetzung {} verworfen: {ex}", ers.id), json!({}))
+                        }
                     }
                 }
             }
             for ers in &k.fragen {
                 if fehlerhaft.contains(&ers.id) {
-                    match crate::patch::ersetzen(doc, &ers.id, Ersetzung::Frage(ers.frage.clone())) {
+                    match crate::patch::ersetzen(doc, &ers.id, Ersetzung::Frage(ers.frage.clone()))
+                    {
                         Ok(()) => {
                             ersetzt.insert(ers.id.clone());
                         }
-                        Err(ex) => self.log(&format!("Ersetzung {} verworfen: {ex}", ers.id), json!({})),
+                        Err(ex) => {
+                            self.log(&format!("Ersetzung {} verworfen: {ex}", ers.id), json!({}))
+                        }
                     }
                 }
             }
             self.p.inhalt_speichern(doc)?;
             if ersetzt.is_empty() {
-                self.log("Die KI hat keine verwertbaren Korrekturen geliefert", json!({}));
+                self.log(
+                    "Die KI hat keine verwertbaren Korrekturen geliefert",
+                    json!({}),
+                );
                 break;
             }
             let neu = pruefe(doc, &ersetzt, Some(&fotos), runde)?;
@@ -1167,7 +1271,10 @@ impl<'a> Pipeline<'a> {
             for m in meldungen {
                 teil.push_str(&format!("- {m}\n"));
             }
-            teil.push_str(&format!("\n\nAktuell:\n```json\n{}\n```", serde_json::to_string_pretty(&js)?));
+            teil.push_str(&format!(
+                "\n\nAktuell:\n```json\n{}\n```",
+                serde_json::to_string_pretty(&js)?
+            ));
             teile.push(teil);
         }
         let meta = self.p.meta()?;
@@ -1201,7 +1308,10 @@ impl<'a> Pipeline<'a> {
                 .filter(|b| b.id() != id)
                 .map(|b| b.typ())
                 .collect();
-            kontext.push_str(&format!("\nAndere Blöcke dieses Themas: {}", andere.join(", ")));
+            kontext.push_str(&format!(
+                "\nAndere Blöcke dieses Themas: {}",
+                andere.join(", ")
+            ));
         }
         let meta = self.p.meta()?;
         let mut werte = fach_werte(meta.fach.as_str())?;
@@ -1231,15 +1341,18 @@ impl<'a> Pipeline<'a> {
                 Ersetzung::Block(antwort.block)
             }
             "aufgabe" => {
-                let antwort: NeuAufgabe = self.ki_json("block_neu", &prompt, KiTyp::NeuAufgabe, &[], None)?;
+                let antwort: NeuAufgabe =
+                    self.ki_json("block_neu", &prompt, KiTyp::NeuAufgabe, &[], None)?;
                 Ersetzung::Aufgabe(Box::new(antwort.aufgabe))
             }
             "karte" => {
-                let antwort: NeuKarte = self.ki_json("block_neu", &prompt, KiTyp::NeuKarte, &[], None)?;
+                let antwort: NeuKarte =
+                    self.ki_json("block_neu", &prompt, KiTyp::NeuKarte, &[], None)?;
                 Ersetzung::Karte(antwort.karte)
             }
             _ => {
-                let antwort: NeuFrage = self.ki_json("block_neu", &prompt, KiTyp::NeuFrage, &[], None)?;
+                let antwort: NeuFrage =
+                    self.ki_json("block_neu", &prompt, KiTyp::NeuFrage, &[], None)?;
                 Ersetzung::Frage(antwort.frage)
             }
         };
@@ -1355,34 +1468,55 @@ fn element_details(
             let a = &doc.aufgaben[i];
             (
                 "aufgabe".into(),
-                json_ohne(&serde_json::to_value(a)?, &["pruefung", "gesperrt", "id", "thema_id"]),
+                json_ohne(
+                    &serde_json::to_value(a)?,
+                    &["pruefung", "gesperrt", "id", "thema_id"],
+                ),
                 thema_info(doc, &a.thema_id),
-                a.pruefung.as_ref().map(|p| p.meldungen.clone()).unwrap_or_default(),
+                a.pruefung
+                    .as_ref()
+                    .map(|p| p.meldungen.clone())
+                    .unwrap_or_default(),
             )
         }
         Position::Karte(i) => {
             let k = &doc.karten[i];
             (
                 "karte".into(),
-                json_ohne(&serde_json::to_value(k)?, &["pruefung", "gesperrt", "id", "thema_id"]),
+                json_ohne(
+                    &serde_json::to_value(k)?,
+                    &["pruefung", "gesperrt", "id", "thema_id"],
+                ),
                 thema_info(doc, &k.thema_id),
-                k.pruefung.as_ref().map(|p| p.meldungen.clone()).unwrap_or_default(),
+                k.pruefung
+                    .as_ref()
+                    .map(|p| p.meldungen.clone())
+                    .unwrap_or_default(),
             )
         }
         Position::Frage(i) => {
             let q = &doc.quiz[i];
             (
                 "frage".into(),
-                json_ohne(&serde_json::to_value(q)?, &["pruefung", "gesperrt", "id", "thema_id"]),
+                json_ohne(
+                    &serde_json::to_value(q)?,
+                    &["pruefung", "gesperrt", "id", "thema_id"],
+                ),
                 thema_info(doc, &q.thema_id),
-                q.pruefung.as_ref().map(|p| p.meldungen.clone()).unwrap_or_default(),
+                q.pruefung
+                    .as_ref()
+                    .map(|p| p.meldungen.clone())
+                    .unwrap_or_default(),
             )
         }
         Position::Thema(t) => {
             let thema = &doc.themen[t];
             (
                 "thema".into(),
-                json_ohne(&serde_json::to_value(thema)?, &["pruefung", "gesperrt", "id", "thema_id"]),
+                json_ohne(
+                    &serde_json::to_value(thema)?,
+                    &["pruefung", "gesperrt", "id", "thema_id"],
+                ),
                 Some((thema.titel.clone(), thema.kurz.clone())),
                 Vec::new(),
             )

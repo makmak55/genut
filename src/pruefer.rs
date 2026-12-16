@@ -32,7 +32,13 @@ pub const MD_FELDER: [&str; 11] = [
     "inhalt_md",
     "begriff",
 ];
-pub const MD_LISTEN: [&str; 5] = ["beispiele", "aufbau", "merkmale", "formulierungen", "motive"];
+pub const MD_LISTEN: [&str; 5] = [
+    "beispiele",
+    "aufbau",
+    "merkmale",
+    "formulierungen",
+    "motive",
+];
 
 fn mermaid_arten() -> &'static HashSet<&'static str> {
     static ARTEN: OnceLock<HashSet<&'static str>> = OnceLock::new();
@@ -237,7 +243,14 @@ pub fn tex_pruefen(eintraege: &[TexEintrag]) -> anyhow::Result<HashMap<String, V
     let ausgabe = kind.wait_with_output()?;
     if !ausgabe.status.success() {
         let stderr = String::from_utf8_lossy(&ausgabe.stderr);
-        let stderr: String = stderr.chars().rev().take(500).collect::<String>().chars().rev().collect();
+        let stderr: String = stderr
+            .chars()
+            .rev()
+            .take(500)
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect();
         anyhow::bail!("tex_check.js fehlgeschlagen: {stderr}");
     }
     let fehler: Vec<serde_json::Value> = serde_json::from_slice(&ausgabe.stdout)?;
@@ -400,7 +413,10 @@ fn tex_stellen(el: &ElementKopie) -> Vec<(String, bool)> {
                 stellen.push((format!("\\ce{{{}}}", r.gleichung), true));
             }
             Block::Struktur(s) => {
-                for f in [Some(&s.summenformel), s.halbstruktur.as_ref()].into_iter().flatten() {
+                for f in [Some(&s.summenformel), s.halbstruktur.as_ref()]
+                    .into_iter()
+                    .flatten()
+                {
                     stellen.push((format!("\\ce{{{f}}}"), false));
                 }
             }
@@ -578,7 +594,10 @@ fn frage_pruefen(q: &Frage) -> Vec<String> {
             }
             let max = q.optionen.len().max(1) as i64;
             if q.richtig.is_none_or(|r| !(0..max).contains(&r)) {
-                f.push("Quizfrage (mc): richtig muss der Index (0–3) der richtigen Option sein".to_string());
+                f.push(
+                    "Quizfrage (mc): richtig muss der Index (0–3) der richtigen Option sein"
+                        .to_string(),
+                );
             }
             let verschieden: HashSet<&str> = q.optionen.iter().map(|o| o.trim()).collect();
             if verschieden.len() != q.optionen.len() {
@@ -758,7 +777,9 @@ pub fn pruefe(
                 None => {
                     // Nur Rechenaufgaben in Fächern mit Prüfarten brauchen einen Check.
                     if pruefbar && a.rechenaufgabe {
-                        offen.push("kein check angegeben – Ergebnis nicht maschinell geprüft".to_string());
+                        offen.push(
+                            "kein check angegeben – Ergebnis nicht maschinell geprüft".to_string(),
+                        );
                     }
                 }
                 Some(check) => {

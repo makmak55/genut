@@ -196,8 +196,7 @@ pub fn graphen(doc: &Dokument) -> HashMap<String, GraphDaten> {
             GraphDaten {
                 x: [g.x_min, g.x_max],
                 y: [g.y_min, g.y_max],
-                f: g
-                    .funktionen
+                f: g.funktionen
                     .iter()
                     .map(|f| GraphFunktion {
                         js: f.ausdruck_js.clone().unwrap_or_default(),
@@ -227,12 +226,21 @@ pub fn ausschnitt_base64(foto: &Path, bbox: &[f64], max_breite: u32) -> String {
     }
     let x = (box_[0] * w as f64).max(0.0) as u32;
     let y = (box_[1] * h as f64).max(0.0) as u32;
-    let breite = ((box_[2] * w as f64) as u32).min(w.saturating_sub(x)).max(1);
-    let hoehe = ((box_[3] * h as f64) as u32).min(h.saturating_sub(y)).max(1);
+    let breite = ((box_[2] * w as f64) as u32)
+        .min(w.saturating_sub(x))
+        .max(1);
+    let hoehe = ((box_[3] * h as f64) as u32)
+        .min(h.saturating_sub(y))
+        .max(1);
     let teil = img.crop_imm(x, y, breite, hoehe);
     let teil = if teil.width() > max_breite {
-        let neue_hoehe = ((teil.height() as f64) * max_breite as f64 / teil.width() as f64).round() as u32;
-        teil.resize(max_breite, neue_hoehe.max(1), image::imageops::FilterType::Lanczos3)
+        let neue_hoehe =
+            ((teil.height() as f64) * max_breite as f64 / teil.width() as f64).round() as u32;
+        teil.resize(
+            max_breite,
+            neue_hoehe.max(1),
+            image::imageops::FilterType::Lanczos3,
+        )
     } else {
         teil
     };
@@ -242,7 +250,12 @@ pub fn ausschnitt_base64(foto: &Path, bbox: &[f64], max_breite: u32) -> String {
     {
         let encoder = image::codecs::webp::WebPEncoder::new_lossless(&mut puffer);
         if encoder
-            .encode(rgba.as_raw(), breite, hoehe, image::ExtendedColorType::Rgba8)
+            .encode(
+                rgba.as_raw(),
+                breite,
+                hoehe,
+                image::ExtendedColorType::Rgba8,
+            )
             .is_err()
         {
             return String::new();
@@ -304,7 +317,8 @@ pub fn diagramm(diagramme: Option<&Path>, mermaid: &str) -> Diagramm {
 /// Breite Diagramme nicht unter 65 % ihrer natürlichen Breite stauchen – lieber im Container scrollen.
 fn svg_mindestbreite(svg: &str) -> String {
     static RE: OnceLock<regex::Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| regex::Regex::new(r#"viewBox="[-\d.]+ [-\d.]+ ([\d.]+) [\d.]+""#).unwrap());
+    let re = RE
+        .get_or_init(|| regex::Regex::new(r#"viewBox="[-\d.]+ [-\d.]+ ([\d.]+) [\d.]+""#).unwrap());
     let kopf: String = svg.chars().take(2000).collect();
     let Some(m) = re.captures(&kopf) else {
         return svg.to_string();
@@ -355,7 +369,10 @@ pub fn sql_tabelle(e: Option<&SqlErgebnis>) -> String {
         .zeilen
         .iter()
         .map(|z| {
-            let zellen: String = z.iter().map(|v| format!("<td>{}</td>", esc(&sql_wert_text(v)))).collect();
+            let zellen: String = z
+                .iter()
+                .map(|v| format!("<td>{}</td>", esc(&sql_wert_text(v))))
+                .collect();
             format!("<tr>{zellen}</tr>")
         })
         .collect();
@@ -368,7 +385,8 @@ pub fn sql_tabelle(e: Option<&SqlErgebnis>) -> String {
 
 pub const SEITE_CSS: &str = include_str!("../../assets/seite.css");
 pub const SEITE_JS: &str = include_str!("../../assets/seite.js");
-const FONT_WOFF2: &[u8] = include_bytes!("../../assets/fonts/source-serif-4-latin-600-normal.woff2");
+const FONT_WOFF2: &[u8] =
+    include_bytes!("../../assets/fonts/source-serif-4-latin-600-normal.woff2");
 
 pub fn font_css() -> String {
     format!(
@@ -380,7 +398,10 @@ pub fn font_css() -> String {
 
 /// sql.js (SQLite als WebAssembly) für das SQL-Übungsfeld; nur wenn die Seite SQL-Blöcke hat.
 pub fn sqljs() -> String {
-    let d = crate::config::wurzel().join("node_modules").join("sql.js").join("dist");
+    let d = crate::config::wurzel()
+        .join("node_modules")
+        .join("sql.js")
+        .join("dist");
     let (js, wasm) = (d.join("sql-wasm.js"), d.join("sql-wasm.wasm"));
     let (Ok(js_text), Ok(wasm_bytes)) = (std::fs::read_to_string(&js), std::fs::read(&wasm)) else {
         return String::new();
@@ -406,7 +427,10 @@ mod tests {
 
     #[test]
     fn inline_markdown() {
-        assert_eq!(mdi(Some("**fett** und `code`")), "<strong>fett</strong> und <code>code</code>");
+        assert_eq!(
+            mdi(Some("**fett** und `code`")),
+            "<strong>fett</strong> und <code>code</code>"
+        );
         assert_eq!(mdi(Some("ä & ö")), "ä &amp; ö");
         assert_eq!(mdi(None), "");
     }
@@ -414,7 +438,10 @@ mod tests {
     #[test]
     fn escapen() {
         assert_eq!(esc("<script>&"), "&lt;script&gt;&amp;");
-        assert_eq!(esc_attr(r#"<a href="x">'#"#), "&lt;a href=&quot;x&quot;&gt;&#x27;#");
+        assert_eq!(
+            esc_attr(r#"<a href="x">'#"#),
+            "&lt;a href=&quot;x&quot;&gt;&#x27;#"
+        );
         assert_eq!(tex(Some(r"\frac <a>")), "\\frac &lt;a&gt;");
     }
 
@@ -444,10 +471,8 @@ mod tests {
 
     #[test]
     fn sql_tabelle_html() {
-        let e: SqlErgebnis = serde_json::from_str(
-            r#"{"spalten":["a","b"],"zeilen":[[1,"x"],[null,2.5]]}"#,
-        )
-        .unwrap();
+        let e: SqlErgebnis =
+            serde_json::from_str(r#"{"spalten":["a","b"],"zeilen":[[1,"x"],[null,2.5]]}"#).unwrap();
         let html = sql_tabelle(Some(&e));
         assert!(html.contains("<th>a</th>"));
         assert!(html.contains("<td>NULL</td>"));

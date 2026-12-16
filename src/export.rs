@@ -24,7 +24,15 @@ fn git(repo: &Path, args: &[&str]) -> Ergebnis<String> {
         } else {
             ausgabe.stderr_text()
         };
-        let text: String = text.trim().chars().rev().take(600).collect::<String>().chars().rev().collect();
+        let text: String = text
+            .trim()
+            .chars()
+            .rev()
+            .take(600)
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect();
         return Err(ExportFehler(format!("git {}: {text}", args.join(" "))));
     }
     Ok(ausgabe.stdout_text())
@@ -72,11 +80,7 @@ pub fn vorschau(p: &Projekt) -> Ergebnis<Value> {
     }))
 }
 
-pub fn veroeffentlichen(
-    p: &Projekt,
-    repo: Option<&Path>,
-    basis: Option<&str>,
-) -> Ergebnis<String> {
+pub fn veroeffentlichen(p: &Projekt, repo: Option<&Path>, basis: Option<&str>) -> Ergebnis<String> {
     let (repo, basis) = match repo {
         Some(repo) => (repo.to_path_buf(), basis.unwrap_or("").to_string()),
         None => pages_ziel()?,
@@ -120,9 +124,7 @@ pub fn veroeffentlichen(
         Err(_) => Vec::new(),
     };
     seiten.retain(|s| s.get("slug").and_then(Value::as_str) != Some(p.slug()));
-    let jetzt = chrono::Local::now()
-        .format("%Y-%m-%dT%H:%M:%S")
-        .to_string();
+    let jetzt = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
     seiten.push(serde_json::json!({
         "slug": p.slug(),
         "titel": doc.projekt.titel,
@@ -131,7 +133,12 @@ pub fn veroeffentlichen(
         "aktualisiert": jetzt,
     }));
     seiten.sort_by(|a, b| {
-        let schluessel = |v: &Value| v.get("aktualisiert").and_then(Value::as_str).unwrap_or("").to_string();
+        let schluessel = |v: &Value| {
+            v.get("aktualisiert")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string()
+        };
         schluessel(b).cmp(&schluessel(a))
     });
     atomar_schreiben(
@@ -144,11 +151,20 @@ pub fn veroeffentlichen(
 
     git(
         &repo,
-        &["add", &format!("{}/index.html", p.slug()), "seiten.json", "index.html"],
+        &[
+            "add",
+            &format!("{}/index.html", p.slug()),
+            "seiten.json",
+            "index.html",
+        ],
     )?;
     git(
         &repo,
-        &["commit", "-m", &format!("Lernseite {} aktualisiert", doc.projekt.titel)],
+        &[
+            "commit",
+            "-m",
+            &format!("Lernseite {} aktualisiert", doc.projekt.titel),
+        ],
     )?;
     if hat_remote {
         git(&repo, &["push"])?;
@@ -159,7 +175,8 @@ pub fn veroeffentlichen(
     m.pages.veroeffentlicht = true;
     m.pages.zuletzt = Some(jetzt);
     m.pages.url = Some(url.clone());
-    p.meta_speichern(&m).map_err(|e| ExportFehler(e.to_string()))?;
+    p.meta_speichern(&m)
+        .map_err(|e| ExportFehler(e.to_string()))?;
     Ok(url)
 }
 

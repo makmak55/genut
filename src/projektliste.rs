@@ -76,7 +76,12 @@ fn sortieren(projekte: &[Value], sortierung: &str) -> Vec<Value> {
     }
 }
 
-fn abschnitt(id: impl Into<String>, titel: impl Into<String>, art: &str, liste: Vec<Value>) -> Abschnitt {
+fn abschnitt(
+    id: impl Into<String>,
+    titel: impl Into<String>,
+    art: &str,
+    liste: Vec<Value>,
+) -> Abschnitt {
     Abschnitt {
         id: id.into(),
         titel: titel.into(),
@@ -138,12 +143,9 @@ pub fn abschnitte(
 
     let mut eigene = gruppen::laden();
     eigene.sort_by_key(|g| (falten(&g.name), g.id.clone()));
-    let bekannt: std::collections::HashSet<&str> =
-        eigene.iter().map(|g| g.id.as_str()).collect();
-    let mut inhalt: HashMap<String, Vec<Value>> = eigene
-        .iter()
-        .map(|g| (g.id.clone(), Vec::new()))
-        .collect();
+    let bekannt: std::collections::HashSet<&str> = eigene.iter().map(|g| g.id.as_str()).collect();
+    let mut inhalt: HashMap<String, Vec<Value>> =
+        eigene.iter().map(|g| (g.id.clone(), Vec::new())).collect();
     let mut ohne: Vec<Value> = Vec::new();
     for p in projekte {
         let g = feld(p, "gruppe");
@@ -191,21 +193,47 @@ mod tests {
     }
 
     fn namen(a: &Abschnitt) -> Vec<&str> {
-        a.projekte.iter().map(|p| p["name"].as_str().unwrap()).collect()
+        a.projekte
+            .iter()
+            .map(|p| p["name"].as_str().unwrap())
+            .collect()
     }
 
     #[test]
     fn name_ohne_gross_klein_umlaut_und_eszett() {
-        let projekte: Vec<Value> = ["zebra", "Äpfel", "Banane", "apfelsaft", "Straße", "strasse x", "Strand", "Ökonomie", "Olive"]
-            .iter()
-            .map(|n| p(n, &n.to_lowercase(), "mathe", None, None))
-            .collect();
-        let [a] = abschnitte(&projekte, "keine", "name").unwrap().try_into().unwrap();
+        let projekte: Vec<Value> = [
+            "zebra",
+            "Äpfel",
+            "Banane",
+            "apfelsaft",
+            "Straße",
+            "strasse x",
+            "Strand",
+            "Ökonomie",
+            "Olive",
+        ]
+        .iter()
+        .map(|n| p(n, &n.to_lowercase(), "mathe", None, None))
+        .collect();
+        let [a] = abschnitte(&projekte, "keine", "name")
+            .unwrap()
+            .try_into()
+            .unwrap();
         assert_eq!(a.id, "alle");
         assert_eq!(a.art, "alle");
         assert_eq!(
             namen(&a),
-            ["Äpfel", "apfelsaft", "Banane", "Ökonomie", "Olive", "Strand", "Straße", "strasse x", "zebra"]
+            [
+                "Äpfel",
+                "apfelsaft",
+                "Banane",
+                "Ökonomie",
+                "Olive",
+                "Strand",
+                "Straße",
+                "strasse x",
+                "zebra"
+            ]
         );
     }
 
@@ -218,7 +246,10 @@ mod tests {
             p("Zeta", "zeta", "mathe", None, None),
             p("alpha", "alpha", "mathe", None, None),
         ];
-        let [a] = abschnitte(&projekte, "keine", "gebaut").unwrap().try_into().unwrap();
+        let [a] = abschnitte(&projekte, "keine", "gebaut")
+            .unwrap()
+            .try_into()
+            .unwrap();
         assert_eq!(namen(&a), ["Neu", "Mitte", "Alt", "alpha", "Zeta"]);
     }
 
@@ -231,8 +262,14 @@ mod tests {
             p("Mathe A", "mathe-a", "mathe", None, None),
             p("Deutsch 1", "deutsch-1", "deutsch", None, None),
         ];
-        let [a] = abschnitte(&projekte, "keine", "fach").unwrap().try_into().unwrap();
-        assert_eq!(namen(&a), ["Deutsch 1", "Mathe A", "Mathe B", "Eins", "Zwei"]);
+        let [a] = abschnitte(&projekte, "keine", "fach")
+            .unwrap()
+            .try_into()
+            .unwrap();
+        assert_eq!(
+            namen(&a),
+            ["Deutsch 1", "Mathe A", "Mathe B", "Eins", "Zwei"]
+        );
     }
 
     #[test]
@@ -249,7 +286,10 @@ mod tests {
             .collect();
         assert_eq!(
             eintraege,
-            [("mathe", "Mathematik", "fach", 2), ("physik", "Physik", "fach", 1)]
+            [
+                ("mathe", "Mathematik", "fach", 2),
+                ("physik", "Physik", "fach", 1)
+            ]
         );
         assert_eq!(namen(&ab[0]), ["M1", "M2"]);
     }
@@ -290,7 +330,11 @@ mod tests {
         ];
         for (modus, sortierung) in [("keine", "name"), ("keine", "fach"), ("fach", "name")] {
             let ab = abschnitte(&projekte, modus, sortierung).unwrap();
-            let slugs: Vec<&str> = ab[0].projekte.iter().map(|p| p["slug"].as_str().unwrap()).collect();
+            let slugs: Vec<&str> = ab[0]
+                .projekte
+                .iter()
+                .map(|p| p["slug"].as_str().unwrap())
+                .collect();
             assert_eq!(slugs, ["gleich", "gleich-2", "gleich-3"]);
         }
     }
