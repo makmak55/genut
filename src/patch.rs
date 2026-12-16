@@ -406,6 +406,17 @@ pub fn loeschen(doc: &mut Dokument, id: &str) -> Result<(), ()> {
     Ok(())
 }
 
+/// Setzt die Sperre eines Elements (vom Nutzer geändert = gesperrt).
+pub fn set_gesperrt(doc: &mut Dokument, id: &str, wert: bool) {
+    match position(doc, id) {
+        Some(Position::Block(t, b)) => *doc.themen[t].bloecke[b].gesperrt_mut() = wert,
+        Some(Position::Aufgabe(i)) => doc.aufgaben[i].gesperrt = wert,
+        Some(Position::Karte(i)) => doc.karten[i].gesperrt = wert,
+        Some(Position::Frage(i)) => doc.quiz[i].gesperrt = wert,
+        _ => {}
+    }
+}
+
 /// Vergibt fehlende IDs (z. B. nach Bearbeitung im JSON-Editor).
 pub fn ids_vergeben(doc: &mut Dokument) {
     let mut vergeben = alle_ids(doc);

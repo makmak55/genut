@@ -10,7 +10,7 @@ use std::fmt;
 
 // ---------------------------------------------------------------- Grundtypen
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Quelle {
     Foto,
@@ -107,7 +107,7 @@ impl<'de> Deserialize<'de> for Fach {
 }
 
 /// KI-Modell; `grok` aus alten Projektdateien wird zu `gemini`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Modell {
     #[serde(rename = "claude_code")]
@@ -119,16 +119,9 @@ pub enum Modell {
 impl<'de> Deserialize<'de> for Modell {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
-        match text.as_str() {
-            "claude_code" => Ok(Modell::ClaudeCode),
-            // Grok gibt es nicht mehr.
-            "gemini" | "grok" => Ok(Modell::Gemini),
-            "ollama" => Ok(Modell::Ollama),
-            _ => Err(de::Error::unknown_variant(
-                &text,
-                &["claude_code", "gemini", "ollama"],
-            )),
-        }
+        Modell::aus_schluessel(&text).ok_or_else(|| {
+            de::Error::unknown_variant(&text, &["claude_code", "gemini", "ollama"])
+        })
     }
 }
 
@@ -140,6 +133,16 @@ impl Modell {
             Modell::Ollama => "ollama",
         }
     }
+
+    /// Liest einen Modellnamen; `grok` aus alten Dateien wird zu `gemini`.
+    pub fn aus_schluessel(key: &str) -> Option<Self> {
+        match key {
+            "claude_code" => Some(Modell::ClaudeCode),
+            "gemini" | "grok" => Some(Modell::Gemini),
+            "ollama" => Some(Modell::Ollama),
+            _ => None,
+        }
+    }
 }
 
 impl Default for Modell {
@@ -148,7 +151,7 @@ impl Default for Modell {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PruefungStatus {
     Ok,
@@ -157,7 +160,18 @@ pub enum PruefungStatus {
     NichtPruefbar,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+impl PruefungStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Fehler => "fehler",
+            Self::Ungeprueft => "ungeprueft",
+            Self::NichtPruefbar => "nicht_pruefbar",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Pruefung {
     pub status: PruefungStatus,
@@ -171,18 +185,19 @@ pub struct Pruefung {
 
 // ---------------------------------------------------------------- Graph
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Funktion {
     /// SymPy-Syntax, Variable x und Parameternamen, z. B. `a*x**2 + 1`.
     pub ausdruck: String,
     #[serde(default)]
     pub label: String,
+    #[schemars(skip)]
     #[serde(default)]
     pub ausdruck_js: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Parameter {
     /// Ein Buchstabe (nicht x, nicht e) oder Buchstabe_Ziffer, z. B. `a` oder `k_1`.
@@ -195,7 +210,7 @@ pub struct Parameter {
     pub bedeutung: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Flaeche {
     /// Index in `funktionen`.
@@ -205,7 +220,7 @@ pub struct Flaeche {
     pub bis: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Graph {
     pub x_min: f64,
@@ -234,17 +249,20 @@ macro_rules! block {
         block!(@bau $name, { pub foto: $foto, }, { $($rest)* });
     };
     (@bau $name:ident, { $($foto:tt)* }, { $($rest:tt)* }) => {
-        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
         #[serde(deny_unknown_fields)]
         pub struct $name {
+            #[schemars(skip)]
             #[serde(default)]
             pub id: String,
             pub quelle: Quelle,
             $($foto)*
             #[serde(default)]
             pub spick: bool,
+            #[schemars(skip)]
             #[serde(default)]
             pub gesperrt: bool,
+            #[schemars(skip)]
             #[serde(default)]
             pub pruefung: Option<Pruefung>,
             $($rest)*
@@ -268,7 +286,7 @@ block!(RegelBlock, {
     pub beispiele: Vec<String>,
 });
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Variable {
     /// TeX, z. B. `s` oder `f'(x)`.
@@ -312,7 +330,7 @@ block!(BildBlock, foto: String, {
     pub beschriftung: Option<String>,
 });
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum HinweisArt {
     Tipp,
@@ -324,7 +342,7 @@ block!(HinweisBlock, {
     pub md: String,
 });
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ZeilenErklaerung {
     /// Zeilennummer oder Bereich, z. B. `3` oder `5-7` (ab 1 gezählt).
@@ -368,7 +386,7 @@ block!(ReaktionBlock, {
     pub ausgleichen: bool,
 });
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum StrukturDarstellung {
     Valenzstrich,
@@ -397,7 +415,7 @@ block!(StrukturBlock, {
     pub erklaerung_md: Option<String>,
 });
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum SqlWert {
     Text(String),
@@ -406,7 +424,7 @@ pub enum SqlWert {
     Nichts,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SqlErgebnis {
     #[serde(default)]
@@ -426,6 +444,7 @@ block!(SqlBlock, {
     pub abfrage: String,
     #[serde(default)]
     pub erklaerung_md: Option<String>,
+    #[schemars(skip)]
     #[serde(default)]
     pub ergebnis: Option<SqlErgebnis>,
 });
@@ -487,7 +506,7 @@ block!(WerkBlock, {
     pub zitat: Option<String>,
 });
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ZeitEintrag {
     /// z. B. `1914`, `1918–1938` oder `3000 v. Chr.`.
@@ -528,7 +547,7 @@ block!(DiagrammBlock, {
     pub erklaerung_md: Option<String>,
 });
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "typ", rename_all = "snake_case")]
 pub enum Block {
     Text(TextBlock),
@@ -688,6 +707,33 @@ impl Block {
         }
     }
 
+    /// true = zusätzlich auf dem Spickzettel.
+    pub fn spick(&self) -> bool {
+        match self {
+            Block::Text(b) => b.spick,
+            Block::Definition(b) => b.spick,
+            Block::Regel(b) => b.spick,
+            Block::Formel(b) => b.spick,
+            Block::Graph(b) => b.spick,
+            Block::Tabelle(b) => b.spick,
+            Block::Bild(b) => b.spick,
+            Block::Hinweis(b) => b.spick,
+            Block::Code(b) => b.spick,
+            Block::Befehl(b) => b.spick,
+            Block::Vokabel(b) => b.spick,
+            Block::Reaktion(b) => b.spick,
+            Block::Struktur(b) => b.spick,
+            Block::Sql(b) => b.spick,
+            Block::Subnetzrechner(b) => b.spick,
+            Block::Lueckentext(b) => b.spick,
+            Block::Textsorte(b) => b.spick,
+            Block::Werk(b) => b.spick,
+            Block::Zeitleiste(b) => b.spick,
+            Block::Klimadiagramm(b) => b.spick,
+            Block::Diagramm(b) => b.spick,
+        }
+    }
+
     /// Blocktyp als Schlüssel, wie er im JSON steht.
     pub fn typ(&self) -> &'static str {
         match self {
@@ -718,7 +764,7 @@ impl Block {
 
 // ---------------------------------------------------------------- Checks
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "art", rename_all = "snake_case")]
 pub enum Check {
     Gleich(CheckGleich),
@@ -730,7 +776,7 @@ pub enum Check {
     Subnetz(CheckSubnetz),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckGleich {
     /// Die Angabe selbst in SymPy, z. B. `integrate(x**2, (x, 0, 2))`.
@@ -739,7 +785,7 @@ pub struct CheckGleich {
     pub erwartet: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckLoesungen {
     /// `"x**2 - 4"` bedeutet = 0, oder `"Eq(links, rechts)"`.
@@ -749,7 +795,7 @@ pub struct CheckLoesungen {
     pub erwartet: Vec<BTreeMap<String, String>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckNumerisch {
     pub ausdruck: String,
@@ -762,7 +808,7 @@ fn toleranz_01() -> f64 {
     0.01
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckEinheit {
     /// Die Angabe mit Einheiten, z. B. `12*m/s * 3*s`.
@@ -778,14 +824,14 @@ fn toleranz_0001() -> f64 {
     0.001
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckReaktion {
     /// Ausgeglichene Gleichung in mhchem-Syntax, z. B. `2H2 + O2 -> 2H2O`.
     pub gleichung: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckSql {
     /// CREATE TABLE und INSERT (SQLite).
@@ -799,7 +845,7 @@ pub struct CheckSql {
     pub reihenfolge: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SubnetzWerte {
     #[serde(default)]
@@ -820,7 +866,7 @@ pub struct SubnetzWerte {
     pub praefix: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckSubnetz {
     /// Adresse mit Präfix laut Angabe, z. B. `192.168.10.77/26`.
@@ -829,7 +875,7 @@ pub struct CheckSubnetz {
     pub erwartet: SubnetzWerte,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Ergebnis {
     pub md: String,
@@ -837,7 +883,7 @@ pub struct Ergebnis {
     pub check: Option<Check>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Schritt {
     pub titel: String,
@@ -847,7 +893,7 @@ pub struct Schritt {
 
 // ---------------------------------------------------------------- Aufgaben, Karten, Quiz
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AufgabeArt {
     /// Vom Foto.
@@ -856,13 +902,31 @@ pub enum AufgabeArt {
     Probe,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+impl AufgabeArt {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Foto => "foto",
+            Self::Probe => "probe",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FrageArt {
     /// 4 Antworten, eine richtig.
     Mc,
     /// Aussage beurteilen.
     Wahrfalsch,
+}
+
+impl FrageArt {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Mc => "mc",
+            Self::Wahrfalsch => "wahrfalsch",
+        }
+    }
 }
 
 macro_rules! aufgabe {
@@ -873,9 +937,10 @@ macro_rules! aufgabe {
         aufgabe!(@bau $name, { $($extra)* });
     };
     (@bau $name:ident, { $($extra:tt)* }) => {
-        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
         #[serde(deny_unknown_fields)]
         pub struct $name {
+            #[schemars(skip)]
             #[serde(default)]
             pub id: String,
             /// foto = vom Foto, probe = von der KI erzeugte Übungsaufgabe.
@@ -883,6 +948,7 @@ macro_rules! aufgabe {
             pub quelle: Quelle,
             #[serde(default)]
             pub foto: Option<String>,
+            #[schemars(skip)]
             #[serde(default)]
             pub thema_id: String,
             pub titel: String,
@@ -895,8 +961,10 @@ macro_rules! aufgabe {
             pub rechenaufgabe: bool,
             pub schritte: Vec<Schritt>,
             pub ergebnis: Ergebnis,
+            #[schemars(skip)]
             #[serde(default)]
             pub gesperrt: bool,
+            #[schemars(skip)]
             #[serde(default)]
             pub pruefung: Option<Pruefung>,
             $($extra)*
@@ -918,18 +986,22 @@ macro_rules! karte {
         karte!(@bau $name, { $($extra)* });
     };
     (@bau $name:ident, { $($extra:tt)* }) => {
-        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
         #[serde(deny_unknown_fields)]
         pub struct $name {
+            #[schemars(skip)]
             #[serde(default)]
             pub id: String,
+            #[schemars(skip)]
             #[serde(default)]
             pub thema_id: String,
             pub quelle: Quelle,
             pub vorne_md: String,
             pub hinten_md: String,
+            #[schemars(skip)]
             #[serde(default)]
             pub gesperrt: bool,
+            #[schemars(skip)]
             #[serde(default)]
             pub pruefung: Option<Pruefung>,
             $($extra)*
@@ -947,11 +1019,13 @@ macro_rules! frage {
         frage!(@bau $name, { $($extra)* });
     };
     (@bau $name:ident, { $($extra:tt)* }) => {
-        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
         #[serde(deny_unknown_fields)]
         pub struct $name {
+            #[schemars(skip)]
             #[serde(default)]
             pub id: String,
+            #[schemars(skip)]
             #[serde(default)]
             pub thema_id: String,
             pub quelle: Quelle,
@@ -972,8 +1046,10 @@ macro_rules! frage {
             /// Optional bei Rechenfragen; erwartet = Wert der richtigen Option.
             #[serde(default)]
             pub check: Option<Check>,
+            #[schemars(skip)]
             #[serde(default)]
             pub gesperrt: bool,
+            #[schemars(skip)]
             #[serde(default)]
             pub pruefung: Option<Pruefung>,
             $($extra)*
@@ -1008,7 +1084,7 @@ impl<'de> Deserialize<'de> for SchemaVersion {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProjektKopf {
     pub titel: String,
@@ -1024,7 +1100,7 @@ fn deutsch() -> String {
     "de".to_string()
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Thema {
     pub id: String,
@@ -1036,7 +1112,7 @@ pub struct Thema {
     pub bloecke: Vec<Block>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Dokument {
     #[serde(default)]
@@ -1123,7 +1199,7 @@ pub enum Element<'a> {
 
 // ---------------------------------------------------------------- KI-Antworten
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PatchKopf {
     pub titel: String,
@@ -1131,7 +1207,7 @@ pub struct PatchKopf {
     pub untertitel: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NeuesThema {
     /// Frei gewählte Kurzreferenz, z. B. `T1`.
@@ -1145,7 +1221,7 @@ pub struct NeuesThema {
     pub bloecke: Vec<Block>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NeuerBlock {
     /// ID eines BESTEHENDEN Themas.
@@ -1171,7 +1247,7 @@ frage!(NeueFrage, {
     pub thema_ref: String,
 });
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Patch {
     #[serde(default)]
@@ -1188,35 +1264,35 @@ pub struct Patch {
     pub neue_fragen: Vec<NeueFrage>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BlockErsetzung {
     pub id: String,
     pub block: Block,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AufgabeErsetzung {
     pub id: String,
     pub aufgabe: Aufgabe,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KarteErsetzung {
     pub id: String,
     pub karte: Karte,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FrageErsetzung {
     pub id: String,
     pub frage: Frage,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Korrektur {
     #[serde(default)]
@@ -1229,25 +1305,25 @@ pub struct Korrektur {
     pub fragen: Vec<FrageErsetzung>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NeuBlock {
     pub block: Block,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NeuAufgabe {
     pub aufgabe: Aufgabe,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NeuKarte {
     pub karte: Karte,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NeuFrage {
     pub frage: Frage,
@@ -1311,7 +1387,7 @@ impl<'de> Deserialize<'de> for KartenEinstellung {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Erklaerstil {
     Knapp,
@@ -1355,7 +1431,7 @@ fn fuenf() -> i64 {
     5
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Einstellungen {
     #[serde(default = "zwei", deserialize_with = "zahl_0_bis_5")]
@@ -1382,7 +1458,7 @@ impl Default for Einstellungen {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FotoStatus {
     Hochgeladen,
@@ -1397,7 +1473,7 @@ impl Default for FotoStatus {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FotoArt {
     Foto,
@@ -1411,7 +1487,7 @@ impl Default for FotoArt {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FotoEintrag {
     pub datei: String,
@@ -1428,7 +1504,7 @@ pub struct FotoEintrag {
     pub hinweise: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PagesStatus {
     #[serde(default)]
@@ -1449,7 +1525,7 @@ impl Default for PagesStatus {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProjektMeta {
     pub name: String,
@@ -1468,6 +1544,47 @@ pub struct ProjektMeta {
     pub letzter_build: Option<String>,
     #[serde(default)]
     pub gruppe: Option<String>,
+}
+
+// ---------------------------------------------------------------- Schemas für eigene Serde-Typen
+
+impl schemars::JsonSchema for Fach {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Fach".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "enum": ["mathe", "physik", "chemie", "pos", "wmc", "dsai", "dbi", "nscs",
+                     "englisch", "deutsch", "geographie", "syp", "sonstiges"]
+        })
+    }
+}
+
+impl schemars::JsonSchema for KartenEinstellung {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "KartenEinstellung".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "anyOf": [
+                {"type": "string", "const": "auto"},
+                {"type": "integer"}
+            ]
+        })
+    }
+}
+
+impl schemars::JsonSchema for SchemaVersion {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "SchemaVersion".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({"type": "integer", "const": 1})
+    }
 }
 
 // ---------------------------------------------------------------- Tests

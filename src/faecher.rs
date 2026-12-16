@@ -276,10 +276,28 @@ pub struct FachListeEintrag {
     pub profil_name: &'static str,
 }
 
+/// Für die UI: Fächer gruppiert nach Profil, in der Reihenfolge der Oberfläche.
+pub const REIHENFOLGE: [&str; 13] = [
+    "mathe",
+    "physik",
+    "chemie",
+    "pos",
+    "wmc",
+    "dsai",
+    "dbi",
+    "nscs",
+    "englisch",
+    "deutsch",
+    "geographie",
+    "syp",
+    "sonstiges",
+];
+
 /// Für die UI: Fächer gruppiert nach Profil.
 pub fn liste() -> Vec<FachListeEintrag> {
-    FAECHER
+    REIHENFOLGE
         .iter()
+        .filter_map(|key| FAECHER.get(key).map(|f| (*key, f)))
         .map(|(key, f)| FachListeEintrag {
             key,
             name: f.name,
