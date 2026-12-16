@@ -5,6 +5,7 @@ pub mod einlesen;
 pub mod error;
 pub mod export;
 pub mod faecher;
+pub mod formelsammlung;
 pub mod gruppen;
 pub mod ki_schema;
 pub mod mathe;

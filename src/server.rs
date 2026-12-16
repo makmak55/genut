@@ -86,7 +86,7 @@ impl Job {
 
     pub fn emit(&self, wert: Value) {
         self.events.lock().unwrap_or_else(|e| e.into_inner()).push(wert);
-        self.notify.notify_waiters();
+        self.notify.notify_one();
     }
 
     /// Markiert den Auftrag als abgebrochen. `fertig` wird sofort gesetzt, damit für das Projekt
@@ -132,14 +132,17 @@ impl Jobs {
         art: &str,
         aufgabe: Box<dyn FnOnce(Arc<Job>) -> std::result::Result<Value, PipelineFehler> + Send>,
     ) -> Result<Arc<Job>> {
-        if self.laufend(slug).is_some() {
-            return Err(AppError::conflict("Für dieses Projekt läuft bereits ein Auftrag"));
-        }
         let job = Arc::new(Job::neu(slug, art));
-        self.jobs
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(job.id.clone(), job.clone());
+        {
+            let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
+            if jobs
+                .values()
+                .any(|j| j.slug == slug && !j.fertig.load(Ordering::Acquire))
+            {
+                return Err(AppError::conflict("Für dieses Projekt läuft bereits ein Auftrag"));
+            }
+            jobs.insert(job.id.clone(), job.clone());
+        }
         let job_lauf = job.clone();
         tokio::spawn(async move {
             let j = job_lauf.clone();
@@ -163,7 +166,7 @@ impl Jobs {
                 }
             }
             job_lauf.fertig.store(true, Ordering::Release);
-            job_lauf.notify.notify_waiters();
+            job_lauf.notify.notify_one();
         });
         Ok(job)
     }
@@ -198,6 +201,14 @@ pub fn router(zustand: Zustand) -> Router {
         )
         .route("/api/projekte/{slug}/themen", get(projekt_themen))
         .route("/api/projekte/{slug}/neu_bauen", post(neu_bauen))
+        // Formelsammlung
+        .route("/api/projekte/{slug}/formeln", get(formeln_liste))
+        .route("/api/projekte/{slug}/formelauswahl", put(formelauswahl_speichern))
+        .route("/api/projekte/{slug}/formelsammlung", post(formelsammlung_erstellen))
+        .route(
+            "/api/projekte/{slug}/formelsammlung.pdf",
+            get(formelsammlung_pdf),
+        )
         .route(
             "/api/projekte/{slug}/diagramme/offen",
             get(diagramme_offen),
@@ -500,6 +511,132 @@ async fn neu_bauen(State(_z): State<Zustand>, AxumPath(slug): AxumPath<String>) 
     }
     let mut pl = Pipeline::neu(&p);
     Ok(Json(pl.bauen(None)?))
+}
+
+// ---------------------------------------------------------------- Formelsammlung
+
+fn formel_fehler(fehler: crate::formelsammlung::FormelFehler) -> AppError {
+    use crate::formelsammlung::FormelFehler;
+    match fehler {
+        FormelFehler::UnbekannteFormel(id) => AppError::bad_request(format!(
+            "Unbekannte Formel: {id}. Es gibt keinen Formel-Block mit dieser Kennung."
+        )),
+        FormelFehler::KeineFormelGewaehlt => {
+            AppError::bad_request("Keine Formel gewählt. Wähle mindestens eine Formel aus.")
+        }
+        FormelFehler::ErstellungLaeuft => AppError::conflict(
+            "Die Formelsammlung wird für dieses Projekt gerade erstellt.",
+        ),
+        FormelFehler::PdfFehler(text) => {
+            AppError::internal(format!("PDF konnte nicht erstellt werden: {text}"))
+        }
+        anderer => AppError::internal(anderer.to_string()),
+    }
+}
+
+async fn formeln_liste(
+    State(_z): State<Zustand>,
+    AxumPath(slug): AxumPath<String>,
+) -> Result<Json<Value>> {
+    let p = projekt(&slug)?;
+    if !p.hat_inhalt() {
+        return Ok(Json(json!({"themen": [], "auswahl": [], "pdf": null})));
+    }
+    let doc = p.inhalt()?;
+    let alle = crate::formelsammlung::formeln(&doc);
+    let vorhanden: HashSet<String> = alle.iter().map(|f| f.id.clone()).collect();
+    let mut themen: Vec<(String, Value)> = Vec::new();
+    for f in &alle {
+        let pos = themen.iter().position(|(k, _)| k == &f.thema_id);
+        let i = match pos {
+            Some(i) => i,
+            None => {
+                themen.push((
+                    f.thema_id.clone(),
+                    json!({"id": f.thema_id, "titel": f.thema, "formeln": []}),
+                ));
+                themen.len() - 1
+            }
+        };
+        let eintrag = json!({
+            "id": f.id, "titel": f.titel, "tex": f.tex, "variablen": f.variablen,
+            "hat_erklaerung": !f.erklaerung_md.as_deref().unwrap_or("").trim().is_empty(),
+            "erklaerung_md": f.erklaerung_md, "spick": f.spick, "pruefung": f.pruefung,
+        });
+        if let Some(liste) = themen[i].1.get_mut("formeln").and_then(Value::as_array_mut) {
+            liste.push(eintrag);
+        }
+    }
+    let a = crate::formelsammlung::auswahl_laden(&p).map_err(formel_fehler)?;
+    let auswahl: Vec<Value> = a
+        .eintraege
+        .iter()
+        .filter(|e| vorhanden.contains(&e.block_id))
+        .map(|e| serde_json::to_value(e).unwrap_or_default())
+        .collect();
+    let themen: Vec<Value> = themen.into_iter().map(|(_, v)| v).collect();
+    Ok(Json(json!({"themen": themen, "auswahl": auswahl,
+                  "pdf": crate::formelsammlung::pdf_info(&p).map_err(formel_fehler)?})))
+}
+
+async fn formelauswahl_speichern(
+    State(_z): State<Zustand>,
+    AxumPath(slug): AxumPath<String>,
+    Json(daten): Json<Value>,
+) -> Result<Json<Value>> {
+    let p = projekt(&slug)?;
+    if !p.hat_inhalt() {
+        return Err(AppError::bad_request("Noch kein Inhalt"));
+    }
+    let eintraege: Vec<crate::formelsammlung::AuswahlEintrag> = match daten.get("eintraege") {
+        Some(v) if !v.is_null() => serde_json::from_value(v.clone())?,
+        _ => Vec::new(),
+    };
+    let a = crate::formelsammlung::auswahl_speichern(&p, &eintraege).map_err(formel_fehler)?;
+    Ok(Json(json!({"ok": true, "gespeichert": a.eintraege.len()})))
+}
+
+async fn formelsammlung_erstellen(
+    State(_z): State<Zustand>,
+    AxumPath(slug): AxumPath<String>,
+    daten: Option<Json<Value>>,
+) -> Result<Json<Value>> {
+    let p = projekt(&slug)?;
+    if !p.hat_inhalt() {
+        return Err(AppError::bad_request("Noch kein Inhalt"));
+    }
+    let eintraege: Option<Vec<crate::formelsammlung::AuswahlEintrag>> = match daten {
+        Some(Json(v)) => Some(match v.get("eintraege") {
+            Some(x) if !x.is_null() => serde_json::from_value(x.clone())?,
+            _ => Vec::new(),
+        }),
+        None => None,
+    };
+    let ergebnis = tokio::task::spawn_blocking(move || {
+        crate::formelsammlung::erzeugen(&p, eintraege.as_deref())
+    })
+    .await
+    .map_err(|e| AppError::internal(e.to_string()))?
+    .map_err(formel_fehler)?;
+    Ok(Json(ergebnis))
+}
+
+async fn formelsammlung_pdf(
+    State(_z): State<Zustand>,
+    AxumPath(slug): AxumPath<String>,
+) -> Result<Response> {
+    let p = projekt(&slug)?;
+    let pfad = crate::formelsammlung::pdf_pfad(&p);
+    if !pfad.exists() {
+        return Err(AppError::not_found(
+            "Die Formelsammlung wurde noch nicht erstellt",
+        ));
+    }
+    anhang_antwort(
+        &pfad,
+        &format!("formelsammlung-{slug}.pdf"),
+        "application/pdf",
+    )
 }
 
 // ---------------------------------------------------------------- Gruppen
@@ -1302,3 +1439,109 @@ fn _unbenutzt(_: &Dokument, _: &PruefungStatus, _: &FotoArt, _: &PathBuf, _: &st
 
 #[allow(dead_code)]
 fn _typen(_: &AufgabeArt, _: &Modell) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::util::ServiceExt;
+
+    #[test]
+    fn schreibschutz_header() {
+        let mut h = HeaderMap::new();
+        h.insert(header::HOST, "127.0.0.1:8765".parse().unwrap());
+        assert!(schreibschutz(&h, 8765).is_err(), "X-Genut fehlt");
+        h.insert("x-genut", "1".parse().unwrap());
+        assert!(schreibschutz(&h, 8765).is_ok());
+        h.insert(header::ORIGIN, "http://127.0.0.1:8765".parse().unwrap());
+        assert!(schreibschutz(&h, 8765).is_ok());
+        h.insert(header::ORIGIN, "http://boese.example".parse().unwrap());
+        assert!(schreibschutz(&h, 8765).is_err());
+        h.insert(header::ORIGIN, "http://127.0.0.1:8765".parse().unwrap());
+        h.insert(header::HOST, "localhost:9999".parse().unwrap());
+        assert!(schreibschutz(&h, 8765).is_err(), "falscher Port");
+        h.insert(header::HOST, "localhost:8765".parse().unwrap());
+        assert!(schreibschutz(&h, 8765).is_err(), "Origin passt nicht zum Host");
+        h.insert(header::ORIGIN, "http://localhost:8765".parse().unwrap());
+        assert!(schreibschutz(&h, 8765).is_ok());
+    }
+
+    #[test]
+    fn svg_saeubern() {
+        assert!(svg_bereinigen("<svg></svg>").is_ok());
+        assert!(svg_bereinigen("<div></div>").is_err());
+        assert!(svg_bereinigen("<svg></div>").is_err());
+        let bose = r#"<svg onload="alert(1)"><script>alert(2)</script><a href="javascript:x">x</a></svg>"#;
+        let sauber = svg_bereinigen(bose).unwrap();
+        assert!(!sauber.contains("onload"));
+        assert!(!sauber.contains("<script"));
+        assert!(!sauber.contains("javascript:"));
+        assert!(sauber.starts_with("<svg") && sauber.ends_with("</svg>"));
+    }
+
+    #[test]
+    fn inhaltstypen() {
+        assert_eq!(inhaltstyp(Path::new("a.html")), "text/html; charset=utf-8");
+        assert_eq!(inhaltstyp(Path::new("a.JS")), "text/javascript; charset=utf-8");
+        assert_eq!(inhaltstyp(Path::new("a.jpg")), "image/jpeg");
+        assert_eq!(inhaltstyp(Path::new("ohne")), "application/octet-stream");
+    }
+
+    #[tokio::test]
+    async fn weiterleitung_und_faecher_route() {
+        let app = router(Zustand::neu(8765));
+        let antwort = app
+            .clone()
+            .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(antwort.status(), axum::http::StatusCode::TEMPORARY_REDIRECT);
+        assert_eq!(antwort.headers()[header::LOCATION], "/ui/?v=3");
+
+        let antwort = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/faecher")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(antwort.status(), axum::http::StatusCode::OK);
+        let bytes = axum::body::to_bytes(antwort.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let liste: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(liste[0]["key"], "mathe");
+        assert_eq!(liste[1]["key"], "physik");
+    }
+
+    #[tokio::test]
+    async fn unbekannte_api_ist_404_und_falsches_projekt_404() {
+        let app = router(Zustand::neu(8765));
+        let antwort = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/gibt-es-nicht")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(antwort.status(), axum::http::StatusCode::NOT_FOUND);
+
+        let antwort = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/projekte/../etc")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(antwort.status(), axum::http::StatusCode::NOT_FOUND);
+    }
+}
+

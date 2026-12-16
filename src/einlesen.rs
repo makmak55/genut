@@ -218,7 +218,7 @@ pub fn html_zu_md(html: &str, sammler: &mut Sammler, extra_bilder: &[(String, Ve
     html = re.replace_all(&html, "\\[$1\\]").into_owned();
     for tag in ["script", "style", "noscript", "nav", "footer", "aside", "form", "button", "iframe",
                 "template", "select", "input", "svg", "canvas", "video", "audio", "object", "embed",
-                "link", "meta"] {
+                "link", "meta", "head"] {
         let re = regex::Regex::new(&format!(r"(?is)<{tag}\b[^>]*>.*?</{tag}\s*>")).unwrap();
         html = re.replace_all(&html, "").into_owned();
         let re = regex::Regex::new(&format!(r"(?is)<{tag}\b[^>]*/?>")).unwrap();
@@ -642,7 +642,11 @@ pub fn einlesen(name: &str, daten: &[u8]) -> Result<Eingelesen, EinleseFehler> {
             let xml = zip_text(daten, "word/document.xml")
                 .map_err(|e| EinleseFehler(format!("Word-Datei nicht lesbar ({e})")))?;
             let mut md = aufraeumen(&docx_text(&xml));
+            let vorher = sammler.bilder.len();
             zip_bilder(daten, "word/media/", &mut sammler);
+            for i in vorher + 1..=sammler.bilder.len() {
+                md.push_str(&format!("\n\n[[BILD {i}]]\n\n"));
+            }
             if xml.contains("m:oMath") {
                 md.push_str("\n\n> [?] Diese Datei enthält Word-Formeln (Formel-Editor). Sie konnten nicht übernommen werden – bitte im Transkript als \\( … \\) ergänzen.\n");
             }
@@ -684,7 +688,11 @@ pub fn einlesen(name: &str, daten: &[u8]) -> Result<Eingelesen, EinleseFehler> {
                 ));
                 teile.push(inhalt);
             }
+            let vorher = sammler.bilder.len();
             zip_bilder(daten, "ppt/media/", &mut sammler);
+            for i in vorher + 1..=sammler.bilder.len() {
+                teile.push(format!("[[BILD {i}]]"));
+            }
             aufraeumen(&teile.join("\n\n"))
         }
         ".pdf" => {
